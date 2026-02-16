@@ -1,0 +1,7 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("asu", {
+  getPublicIp: () => ipcRenderer.invoke("get-public-ip"),
+  setDuckToken: (token) => ipcRenderer.invoke("duckdns-set-token", { token }),
+  duckUpdate: (domain, ip) => ipcRenderer.invoke("duckdns-update", { domain, ip }),
+});

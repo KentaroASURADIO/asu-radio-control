@@ -1,0 +1,92 @@
+function el(id){ return document.getElementById(id); }
+function setText(id, text){ const n=el(id); if(n) n.textContent=String(text??""); }
+function setBadge(id, kind, text){
+  const n=el(id); if(!n) return;
+  n.textContent=text;
+  n.className="badge "+kind;
+}
+
+function okOf(x){ return !!(x && x.ok); }
+
+async function refresh(){
+  try{
+    const urls = await window.asu.getUrls();
+    setText("urlHttp", urls.http);
+    setText("urlHttps", urls.https);
+
+    const st = await window.asu.getStatus();
+
+    // Icecast
+    const iceOk = okOf(st.icecast);
+    setBadge("bIce", iceOk ? "ok" : "ng", iceOk ? "準備OK" : "停止中");
+    setText("iceInfo", iceOk ? "配信サーバーは起動しています。" : (st.icecast?.error || "配信サーバーが止まっています。"));
+
+    // Nginx HTTP/HTTPS
+    const httpOk = okOf(st.nginxHttp);
+    // https は main.js 側の都合で enabled 表示があるので、ok扱いで言葉を整える
+    const httpsOk = okOf(st.nginxHttps);
+    const proxyOk = httpOk && httpsOk;
+
+    setBadge("bProxy", proxyOk ? "ok" : (httpOk || httpsOk ? "warn" : "ng"),
+      proxyOk ? "準備OK" : (httpOk || httpsOk ? "一部OK" : "停止中")
+    );
+
+    const proxyMsg = proxyOk
+      ? "リスナー用の入口（HTTP/HTTPS）は動作しています。"
+      : (httpOk || httpsOk
+          ? "中継は一部だけ動作しています（詳細を確認）。"
+          : "中継（入口）が止まっています。");
+    setText("proxyInfo", proxyMsg);
+
+    setText("httpInfo", httpOk ? "OK（HTTPで確認できます）" : (st.nginxHttp?.error || "-"));
+    // httpsInfo の表示を人間向けに整形
+    let httpsInfo = "-";
+    if (httpsOk) {
+      const raw = st.nginxHttps?.msg || "";
+      httpsInfo = raw.includes("enabled") ? "OK（HTTPSあり：開発中は自己署名）" : "OK（HTTPSで確認できます）";
+    } else {
+      httpsInfo = st.nginxHttps?.error || "-";
+    }
+    setText("httpsInfo", httpsInfo);
+
+    // 全体ステータス
+    const allOk = iceOk && proxyOk;
+
+    if (allOk){
+      setBadge("overallBadge","ok","準備OK");
+      setText("overallText","配信の準備はできています");
+      setText("overallHint","あとは BUTT などの送信（source）を /asuradio に接続すると「放送中」になります。");
+      setText("nextAction","1) BUTTで 127.0.0.1:8000 の /asuradio に接続\n2) リスナーには HTTPS のURLを案内（開発中は警告が出るのは正常）");
+    } else if (!iceOk){
+      setBadge("overallBadge","ng","要確認");
+      setText("overallText","配信サーバーが停止しています");
+      setText("overallHint","まず配信サーバー（Icecast）を起動してください。");
+      setText("nextAction","「終了」→ もう一度起動し直す（必要なら FORCE_REGEN=1 で起動）");
+    } else {
+      setBadge("overallBadge","warn","要確認");
+      setText("overallText","入口（中継）が不安定です");
+      setText("overallHint","HTTP/HTTPS のどちらかが止まっている可能性があります。詳細を開いて確認してください。");
+      setText("nextAction","Nginx の起動状況を確認 → それでもダメならログ確認");
+    }
+
+    setText("lastUpdate", new Date().toLocaleString());
+  }catch(e){
+    setBadge("overallBadge","ng","エラー");
+    setText("overallText","状態取得に失敗しました");
+    setText("overallHint", String(e));
+    setText("lastUpdate", new Date().toLocaleString());
+  }
+}
+
+function wire(){
+  el("btnOpenHttp").addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).http; await window.asu.openExternal(u); });
+  el("btnOpenHttps").addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).https; await window.asu.openExternal(u); });
+  el("btnRefresh").addEventListener("click", refresh);
+  el("btnQuit").addEventListener("click", async()=>{ await window.asu.quit(); });
+}
+
+window.addEventListener("DOMContentLoaded", async()=>{
+  wire();
+  await refresh();
+  setInterval(refresh, 2000);
+});

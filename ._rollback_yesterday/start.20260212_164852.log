@@ -1,0 +1,30 @@
+
+> asu-radio-control@1.0.0 start
+> electron .
+
+Loaded config: {
+  version: 1,
+  station: { name: '' },
+  mode: { type: 'internal' },
+  network: { publicAccess: { enabled: true, ddns: [Object] } },
+  stream: { mount: '/asuradio' },
+  ports: { preferred: { icecast: 8000, nginxHttp: 8080, nginxHttps: 8443 } },
+  public: { baseUrl: 'https://www.fm-shinjo-asuradi.com' }
+}
+[icecast] [2026-02-12  16:49:17] WARN CONFIG/_parse_mount Config for mount /asuradio contains fallback options but no fallback mount.
+
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.
+[renderer] L3 Unable to load preload script: /Users/kosekikentarou/asu-radio-control/preload.js (node:electron/js2c/sandbox_bundle:2)
+[renderer] L3 SyntaxError: Identifier 'ipcRenderer' has already been declared (node:electron/js2c/sandbox_bundle:2)
+[renderer] L2 %cElectron Security Warning (Insecure Content-Security-Policy) font-weight: bold; This renderer process has either no Content Security
+  Policy set or a policy with "unsafe-eval" enabled. This exposes users of
+  this app to unnecessary security risks.
+
+For more information and help, consult
+https://electronjs.org/docs/tutorial/security.
+This warning will not show up
+once the app is packaged. (node:electron/js2c/sandbox_bundle:2)
+[TEST icecast-status] 200 Icecast 2.4.4
+[stopAll] called
+Nginx exited { code: 0, signal: null }
+Icecast exited { code: 0, signal: null }

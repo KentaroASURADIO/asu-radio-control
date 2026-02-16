@@ -1,0 +1,35 @@
+{
+  "name": "asu-radio-control",
+  "version": "1.0.0",
+  "description": "",
+  "main": "main.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "electron .",
+    "build": "electron-builder",
+    "tunnel:quick": "node scripts/tunnel_quick.js",
+    "tunnel:token": "node scripts/tunnel_token.js",
+    "tunnel:stop": "node scripts/tunnel_stop.js",
+    "tunnel:state": "node -e \"console.log(require('fs').readFileSync('runtime/tunnel/state.json','utf-8'))\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^40.0.0",
+    "electron-builder": "^26.4.0"
+  },
+  "dependencies": {
+    "axios": "^1.13.2",
+    "keytar": "^7.9.0",
+    "mustache": "^4.2.0"
+  },
+  "build": {
+    "appId": "com.asuradio.control",
+    "productName": "Asu Radio Control",
+    "directories": {
+      "output": "dist"
+    }
+  }
+}

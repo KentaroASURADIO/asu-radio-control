@@ -1,0 +1,219 @@
+function el(id){ return document.getElementById(id); }
+function setText(id, text){ const n=el(id); if(n) n.textContent=String(text??""); }
+function setBadge(id, kind, text){
+  const n=el(id); if(!n) return;
+  n.textContent=text;
+  n.className="badge "+kind;
+}
+
+function okOf(x){ return !!(x && x.ok); }
+
+async function refresh(){
+  try{
+    const urls = await window.asu.getUrls();
+    setText("urlHttp", urls.http);
+    setText("urlHttps", urls.https);
+
+    const st = await window.asu.getStatus();
+
+    // Flow view (troubleshooting)
+    updateFlow(st);
+
+
+    // Icecast
+    const iceOk = okOf(st.icecast);
+    setBadge("bIce", iceOk ? "ok" : "ng", iceOk ? "準備OK" : "停止中");
+    setText("iceInfo", iceOk ? "配信サーバーは起動しています。" : (st.icecast?.error || "配信サーバーが止まっています。"));
+
+    // Nginx HTTP/HTTPS
+    const httpOk = okOf(st.nginxHttp);
+    // https は main.js 側の都合で enabled 表示があるので、ok扱いで言葉を整える
+    const httpsOk = okOf(st.nginxHttps);
+    const proxyOk = httpOk && httpsOk;
+
+    setBadge("bProxy", proxyOk ? "ok" : (httpOk || httpsOk ? "warn" : "ng"),
+      proxyOk ? "準備OK" : (httpOk || httpsOk ? "一部OK" : "停止中")
+    );
+
+    const proxyMsg = proxyOk
+      ? "リスナー用の入口（HTTP/HTTPS）は動作しています。"
+      : (httpOk || httpsOk
+          ? "中継は一部だけ動作しています（詳細を確認）。"
+          : "中継（入口）が止まっています。");
+    setText("proxyInfo", proxyMsg);
+
+    setText("httpInfo", httpOk ? "OK（HTTPで確認できます）" : (st.nginxHttp?.error || "-"));
+    // httpsInfo の表示を人間向けに整形
+    let httpsInfo = "-";
+    if (httpsOk) {
+      const raw = st.nginxHttps?.msg || "";
+      httpsInfo = raw.includes("enabled") ? "OK（HTTPSあり：開発中は自己署名）" : "OK（HTTPSで確認できます）";
+    } else {
+      httpsInfo = st.nginxHttps?.error || "-";
+    }
+    setText("httpsInfo", httpsInfo);
+
+    // 全体ステータス
+    const allOk = iceOk && proxyOk;
+
+    if (allOk){
+      setBadge("overallBadge","ok","準備OK");
+      setText("overallText","配信の準備はできています");
+      setText("overallHint","あとは BUTT などの送信（source）を /asuradio に接続すると「放送中」になります。");
+      setText("nextAction","1) BUTTで 127.0.0.1:8000 の /asuradio に接続\n2) リスナーには HTTPS のURLを案内（開発中は警告が出るのは正常）");
+    } else if (!iceOk){
+      setBadge("overallBadge","ng","要確認");
+      setText("overallText","配信サーバーが停止しています");
+      setText("overallHint","まず配信サーバー（Icecast）を起動してください。");
+      setText("nextAction","「終了」→ もう一度起動し直す（必要なら FORCE_REGEN=1 で起動）");
+    } else {
+      setBadge("overallBadge","warn","要確認");
+      setText("overallText","入口（中継）が不安定です");
+      setText("overallHint","HTTP/HTTPS のどちらかが止まっている可能性があります。詳細を開いて確認してください。");
+      setText("nextAction","Nginx の起動状況を確認 → それでもダメならログ確認");
+    }
+
+    setText("lastUpdate", new Date().toLocaleString());
+  }catch(e){
+    setBadge("overallBadge","ng","エラー");
+    setText("overallText","状態取得に失敗しました");
+    setText("overallHint", String(e));
+    setText("lastUpdate", new Date().toLocaleString());
+  }
+}
+
+function wire(){
+  el("btnOpenHttp").addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).http; await window.asu.openExternal(u); });
+  el("btnOpenHttps").addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).https; await window.asu.openExternal(u); });
+  el("btnRefresh").addEventListener("click", refresh);
+  el("btnQuit").addEventListener("click", async()=>{ await window.asu.quit(); });
+
+  // 埋め込みコードをコピー
+  const btnEmbed = el("btnCopyEmbed");
+  if (btnEmbed){
+    btnEmbed.addEventListener("click", async()=>{
+      const urls = await window.asu.getUrls();
+      // デフォルトはHTTPS（本番想定）。※127.0.0.1なら後でドメイン差し替え
+      const streamUrl = urls.https.replace(/\/+$/,"") + "/asuradio";
+      const code = buildEmbedCode(streamUrl);
+      const ok = await copyText(code);
+      btnEmbed.textContent = ok ? "コピーしました！" : "コピー失敗";
+      setTimeout(()=> btnEmbed.textContent="埋め込みコードをコピー", 1200);
+    });
+  }
+
+  // 配信用URLをコピー（/asuradio）
+  const btnUrl = el("btnCopyStreamUrl");
+  if (btnUrl){
+    btnUrl.addEventListener("click", async()=>{
+      const urls = await window.asu.getUrls();
+      const streamUrl = urls.https.replace(/\/+$/,"") + "/asuradio";
+      const ok = await copyText(streamUrl);
+      btnUrl.textContent = ok ? "URLコピーOK" : "コピー失敗";
+      setTimeout(()=> btnUrl.textContent="配信用URLをコピー", 1200);
+    });
+  }
+
+}
+
+window.addEventListener("DOMContentLoaded", async()=>{
+  wire();
+  await refresh();
+  setInterval(refresh, 2000);
+});
+
+
+// ===== Flow troubleshooting (BUTT → Icecast → Nginx → Listener) =====
+function setNode(id, kind){
+  const n = document.getElementById(id);
+  if (!n) return;
+  n.className = "node " + kind;
+}
+
+async function updateFlow(st){
+  // Icecast status
+  const iceOk = !!(st && st.icecast && st.icecast.ok);
+  if (!iceOk) setOnAir("ng","エラー","Icecastが停止しています。まずIcecastを起動してください。");
+  setNode("nIce", iceOk ? "ok" : "ng");
+
+  // Nginx HTTP/HTTPS
+  const httpOk = !!(st && st.nginxHttp && st.nginxHttp.ok);
+  const httpsOk = !!(st && st.nginxHttps && st.nginxHttps.ok);
+
+  setNode("nHttp", httpOk ? "ok" : "ng");
+  // https は自己署名でも動いてれば ok、取れなければ ng（ここでは st の判定に従う）
+  setNode("nHttps", httpsOk ? "ok" : "ng");
+
+  // Listener:入口がどちらか生きていればOK
+  setNode("nListener", (httpOk || httpsOk) ? "ok" : "ng");
+
+  // BUTT: Icecast status-json から source の有無を見る（CORS不要の同一アプリ内fetch）
+  // - sourceあり: 放送中 → ok
+  // - sourceなし: 未送信 → warn
+  // - 取得失敗: ng
+  try{
+    const r = await fetch("http://127.0.0.1:8000/status-json.xsl", { cache: "no-store" });
+    const j = await r.json();
+    const src = j && j.icestats ? j.icestats.source : null;
+    if (src){
+      setNode("nButt","ok");
+      if (iceOk) setOnAir("ok","放送中（ON AIR）","BUTTが接続され、/asuradio に送信されています。");
+    } else {
+      setNode("nButt","warn");
+      if (iceOk) setOnAir("warn","停止中（OFF AIR）","BUTTが未接続です（放送していないだけ）。");
+    }
+  }catch(e){
+    setNode("nButt","ng");
+    setOnAir("ng","エラー","Icecastのstatus取得に失敗。Icecastが落ちている/起動中/通信不可の可能性。");
+  }
+}
+
+
+// ===== ON AIR (big) + Embed code copy =====
+function setOnAir(kind, title, hint){
+  const b = document.getElementById("onAirBadge");
+  const t = document.getElementById("onAirText");
+  const h = document.getElementById("onAirHint");
+  if (b){ b.className = "badge " + kind; b.textContent = title; }
+  if (t){ t.textContent = title; }
+  if (h){ h.textContent = hint || ""; }
+}
+
+// クリップボードへコピー（fallback付き）
+async function copyText(txt){
+  try{
+    await navigator.clipboard.writeText(txt);
+    return true;
+  }catch(e){
+    try{
+      const ta = document.createElement("textarea");
+      ta.value = txt;
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      return true;
+    }catch(_){
+      return false;
+    }
+  }
+}
+
+function buildEmbedCode(streamUrl){
+  // なるべくそのまま貼れる形（styleは最小）
+  // ※本番では 127.0.0.1 をあなたのドメインに差し替え（またはアプリ側で公開URLに置き換え）
+  return `<!-- Asu Radio Player (embed) -->
+<div style="max-width:520px;margin:0 auto;padding:12px;border-radius:12px;border:1px solid #e5e7eb;background:#ffffff;">
+  <div style="font-weight:700;font-size:16px;margin-bottom:8px;">あすラジ LIVE</div>
+  <audio controls playsinline style="width:100%">
+    <source src="${streamUrl}" type="audio/ogg">
+    <source src="${streamUrl}" type="audio/mpeg">
+    お使いのブラウザは audio タグに対応していません。
+  </audio>
+  <div style="font-size:12px;color:#6b7280;margin-top:8px;">
+    ※開発中のURL（127.0.0.1）なら本番では「https://あなたのドメイン/asuradio」に差し替えてください。
+  </div>
+</div>`;
+}

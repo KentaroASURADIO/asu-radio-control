@@ -1,0 +1,242 @@
+const { app, BrowserWindow, ipcMain } = require("electron");
+const path = require("path");
+const fs = require("fs");
+const { spawn } = require("child_process");
+const axios = require("axios");
+const keytar = require("keytar");
+const Mustache = require("mustache");
+
+const SERVICE = "AsuRadioControl";
+const ACCOUNT = "duckdns_token";
+
+let nginxProc = null;
+let icecastProc = null;
+
+function resPath(...p) {
+  // 開発中: プロジェクト直下 / パッケージ後: resources/
+  const base = app.isPackaged ? process.resourcesPath : __dirname;
+  return path.join(base, ...p);
+}
+
+function ensureDir(p) {
+  fs.mkdirSync(p, { recursive: true });
+}
+
+function writeFromTemplate(templateFile, outFile, view) {
+  const tpl = fs.readFileSync(templateFile, "utf8");
+  const rendered = Mustache.render(tpl, view);
+  fs.writeFileSync(outFile, rendered, "utf8");
+}
+
+function isProcessAlive(proc) {
+  return proc && proc.pid && !proc.killed;
+}
+
+function killProc(proc) {
+  try {
+    if (proc && !proc.killed) proc.kill("SIGTERM");
+  } catch (_) {}
+}
+
+function getRuntimeDir() {
+  // userData配下に展開して動かす（書き込みOK & 安定）
+  const base = path.join(app.getPath("userData"), "runtime");
+  ensureDir(base);
+  ensureDir(path.join(base, "logs"));
+  ensureDir(path.join(base, "nginx"));
+  ensureDir(path.join(base, "icecast"));
+  ensureDir(path.join(base, "web"));
+  ensureDir(path.join(base, "admin"));
+  return base;
+}
+
+function copyBundledBinariesIfNeeded(runtimeDir) {
+  // bundled 実体は resources/bundled にある想定（開発中は ./bundled）
+  const bundledNginx = resPath("bundled", "nginx", "nginx");
+  const bundledIce = resPath("bundled", "icecast", "icecast");
+
+  const outNginx = path.join(runtimeDir, "nginx", "nginx");
+  const outIce = path.join(runtimeDir, "icecast", "icecast");
+
+  if (!fs.existsSync(outNginx)) {
+    fs.copyFileSync(bundledNginx, outNginx);
+    fs.chmodSync(outNginx, 0o755);
+  }
+  if (!fs.existsSync(outIce)) {
+    fs.copyFileSync(bundledIce, outIce);
+    fs.chmodSync(outIce, 0o755);
+  }
+}
+
+function renderConfigsIfNeeded(runtimeDir) {
+  const iceConf = path.join(runtimeDir, "icecast", "icecast.xml");
+  const ngxConf = path.join(runtimeDir, "nginx", "nginx.conf");
+
+  if (!fs.existsSync(iceConf)) {
+    writeFromTemplate(
+      resPath("templates", "icecast", "icecast.xml"),
+      iceConf,
+      {
+        DATA_DIR: runtimeDir,
+        ICECAST_PORT: 8000,
+        HOSTNAME: "127.0.0.1",
+        SOURCE_USER: "source",
+        SOURCE_PASSWORD: "change-me",
+        RELAY_PASSWORD: "change-me",
+        ADMIN_USER: "admin",
+        ADMIN_PASSWORD: "change-me",
+      }
+    );
+  }
+
+  if (!fs.existsSync(ngxConf)) {
+    writeFromTemplate(
+      resPath("templates", "nginx", "nginx.conf"),
+      ngxConf,
+      {
+        DATA_DIR: runtimeDir,
+        ICECAST_PORT: 8000,
+        NGINX_HTTP_PORT: 8080, // 初期は権限不要の8080（80/443は後で）
+      }
+    );
+  }
+
+  return { iceConf, ngxConf };
+}
+
+function startIcecast(runtimeDir, iceConf) {
+  if (isProcessAlive(icecastProc)) return;
+
+  const bin = path.join(runtimeDir, "icecast", "icecast");
+
+  icecastProc = spawn(bin, ["-c", iceConf], {
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
+
+  icecastProc.stdout.on("data", (d) => {
+    console.log("[icecast]", d.toString());
+  });
+
+  icecastProc.stderr.on("data", (d) => {
+    console.error("[icecast]", d.toString());
+  });
+
+  icecastProc.on("exit", (code, signal) => {
+    console.error("Icecast exited", { code, signal });
+  });
+}
+
+function startNginx(runtimeDir, ngxConf) {
+  if (isProcessAlive(nginxProc)) return;
+
+  const bin = path.join(runtimeDir, "nginx", "nginx");
+  const prefix = path.join(runtimeDir, "nginx");
+  const errLog = path.join(runtimeDir, "logs", "nginx_error.log");
+
+  nginxProc = spawn(bin, ["-p", prefix, "-c", ngxConf, "-e", errLog], {
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
+
+  nginxProc.stdout.on("data", (d) => console.log("[nginx]", d.toString()));
+  nginxProc.stderr.on("data", (d) => console.error("[nginx]", d.toString()));
+  nginxProc.on("exit", (code, signal) => console.error("Nginx exited", { code, signal }));
+}
+
+function stopAll() {
+  killProc(nginxProc);
+  killProc(icecastProc);
+  nginxProc = null;
+  icecastProc = null;
+}
+
+async function createWindow() {
+  const win = new BrowserWindow({
+    width: 900,
+    height: 740,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+    },
+  });
+
+  await win.loadFile("index.html");
+}
+
+// -------- 起動フロー --------
+app.whenReady().then(() => {
+  const runtimeDir = getRuntimeDir();
+  copyBundledBinariesIfNeeded(runtimeDir);
+  const { iceConf, ngxConf } = renderConfigsIfNeeded(runtimeDir);
+
+  // 起動（最小構成）
+  startIcecast(runtimeDir, iceConf);
+  startNginx(runtimeDir, ngxConf);
+
+  createWindow();
+});
+
+// 終了時に止める
+app.on("before-quit", () => stopAll());
+app.on("window-all-closed", () => {
+  // macは常駐文化あるが、今回は終了に合わせて止める
+  stopAll();
+  if (process.platform !== "darwin") app.quit();
+});
+
+// -------- 既存DDNS機能 --------
+
+// グローバルIP取得
+ipcMain.handle("get-public-ip", async () => {
+  const urls = [
+    "https://api.ipify.org?format=json",
+    "https://ipinfo.io/json",
+    "https://ifconfig.me/all.json",
+  ];
+
+  for (const url of urls) {
+    try {
+      const res = await axios.get(url, { timeout: 5000 });
+      const ip =
+        res.data?.ip ||
+        res.data?.IPAddress ||
+        res.data?.ip_address ||
+        res.data?.ipAddr;
+
+      if (ip && typeof ip === "string" && ip.includes(".")) {
+        if (!ip.startsWith("192.") && !ip.startsWith("10.") && !ip.startsWith("172.")) {
+          return { ok: true, ip, source: url };
+        }
+      }
+    } catch (_) {}
+  }
+  return { ok: false, error: "IP取得に失敗しました（ネット接続を確認）" };
+});
+
+// DuckDNSトークン保存
+ipcMain.handle("duckdns-set-token", async (_evt, { token }) => {
+  if (!token || token.length < 10) return { ok: false, error: "キーが短すぎます" };
+  await keytar.setPassword(SERVICE, ACCOUNT, token);
+  return { ok: true };
+});
+
+// DuckDNS更新
+ipcMain.handle("duckdns-update", async (_evt, { domain, ip }) => {
+  const token = await keytar.getPassword(SERVICE, ACCOUNT);
+  if (!token) return { ok: false, error: "更新キーが未設定です" };
+  if (!domain) return { ok: false, error: "domainが未指定です" };
+  if (!ip) return { ok: false, error: "ipが未指定です" };
+
+  try {
+    const res = await axios.get("https://www.duckdns.org/update", {
+      timeout: 8000,
+      params: { domains: domain, token, ip },
+    });
+
+    const text = (res.data || "").toString().trim();
+    if (text === "OK") return { ok: true, result: "OK" };
+    return { ok: false, error: `DuckDNS応答がKO: ${text}` };
+  } catch (e) {
+    return { ok: false, error: `DuckDNS更新に失敗: ${e.message}` };
+  }
+});

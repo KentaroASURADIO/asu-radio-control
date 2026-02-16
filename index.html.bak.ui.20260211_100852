@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>Asu Radio Control</title>
+  <style>
+    body { font-family: -apple-system, system-ui, sans-serif; padding: 16px; }
+    h2 { margin: 0 0 10px; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .lang { display:flex; align-items:center; gap:8px; }
+    select { padding: 6px 8px; }
+
+    .row { display: flex; align-items: center; gap: 8px; }
+    .help {
+      cursor: pointer;
+      user-select: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border: 1px solid #999;
+      border-radius: 999px;
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    label { display:block; margin-top: 14px; font-weight: 600; }
+    input { width: 100%; padding: 10px; margin-top: 6px; box-sizing: border-box; }
+    small { display:block; margin-top: 6px; color: #555; line-height: 1.4; }
+
+    .help-box {
+      display: none;
+      background: #f6f6f6;
+      border-left: 4px solid #888;
+      padding: 10px;
+      margin-top: 10px;
+      font-size: 13px;
+      line-height: 1.5;
+      white-space: pre-line;
+    }
+
+    button { padding: 10px 14px; margin: 12px 8px 0 0; }
+    pre { background: #f4f4f4; padding: 12px; margin-top: 14px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="row">
+      <h2 data-i18n="ddns_title">DDNS（DuckDNS）</h2>
+      <span class="help" data-help="ddnsHelp" data-i18n-title="help_label" title="説明を見る">❓</span>
+    </div>
+
+    <div class="lang">
+      <span style="color:#666; font-size:13px;">Language</span>
+      <select id="langSelect">
+        <option value="ja">日本語</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="ddnsHelp" class="help-box">
+    <b data-i18n="ddns_help_title">DuckDNSとは？</b><br />
+    <span data-i18n="ddns_help_body"></span>
+  </div>
+
+  <label>
+    <span data-i18n="domain_label">DuckDNS サブドメイン（例：asuradio）</span>
+    <span class="help" data-help="domainHelp" data-i18n-title="help_label" title="説明を見る">❓</span>
+  </label>
+  <input id="duckDomain" data-i18n-placeholder="domain_placeholder" placeholder="asuradio" />
+  <small data-i18n="domain_small">
+    DuckDNSで作成した「名前」を入力します。<br />
+    例：asuradio → asuradio.duckdns.org
+  </small>
+
+  <div id="domainHelp" class="help-box">
+    <b data-i18n="domain_help_title">どこで作る？</b><br />
+    <span data-i18n="domain_help_body"></span>
+  </div>
+
+  <label style="margin-top:18px;">
+    <span data-i18n="token_label">更新キー（DuckDNS）</span>
+    <span class="help" data-help="tokenHelp" data-i18n-title="help_label" title="説明を見る">❓</span>
+  </label>
+  <input
+    id="duckToken"
+    type="password"
+    data-i18n-placeholder="token_placeholder"
+    placeholder="DuckDNSの管理画面に表示されているキーを貼り付け"
+  />
+  <small data-i18n="token_small">
+    DuckDNSが発行する「更新用の合鍵」です。<br />
+    このキーはこのPC内に安全に保存されます（外部に公開されません）。
+  </small>
+
+  <div id="tokenHelp" class="help-box">
+    <b data-i18n="token_help_title">更新キーって何？</b><br />
+    <span data-i18n="token_help_body"></span>
+  </div>
+
+  <div style="margin-top:10px;">
+    <button id="saveToken" data-i18n="btn_save">更新キーを保存</button>
+    <button id="getIp" data-i18n="btn_ip">現在のIPを確認</button>
+    <button id="updateDdns" data-i18n="btn_apply">IPをDuckDNSに反映</button>
+  </div>
+
+  <h3 style="margin-top:18px;" data-i18n="result_title">結果</h3>
+  <pre id="log" data-i18n="result_initial">ここに実行結果が表示されます</pre>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

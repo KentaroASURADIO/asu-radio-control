@@ -1,0 +1,53 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("asu", {
+  
+  getConfig: () => ipcRenderer.invoke("asu:get-config"),
+  saveConfig: (cfg) => ipcRenderer.invoke("asu:save-config", cfg),
+getUrls: () => ipcRenderer.invoke("asu:get-urls"),
+  getStatus: () => ipcRenderer.invoke("asu:get-status"),
+  openExternal: (url) => ipcRenderer.invoke("asu:open-external", url),
+  quit: () => ipcRenderer.invoke("asu:quit"),
+});
+
+
+// --- asuTunnel (file-based, no main.js required) ---
+(() => {
+  try {
+    const { contextBridge, clipboard } = require('electron');
+    const fs = require('fs');
+    const path = require('path');
+
+    const statePath = path.join(process.cwd(), 'runtime', 'tunnel', 'state.json');
+
+    function readState() {
+      try {
+        const txt = fs.readFileSync(statePath, 'utf-8');
+        return JSON.parse(txt);
+      } catch (e) {
+        return { status: 'none', error: String(e && e.message ? e.message : e) };
+      }
+    }
+
+    function copyPublicUrl() {
+      const st = readState();
+      const url = st && st.publicUrl;
+      if (!url) return false;
+      clipboard.writeText(url);
+      return true;
+    }
+
+    contextBridge.exposeInMainWorld('asuTunnel', {
+      getState: () => readState(),
+      copyPublicUrl: () => copyPublicUrl(),
+      getPublicUrl: () => (readState().publicUrl || null),
+    });
+    console.log("[asuTunnel] exposed OK");
+
+    // Optional debug (safe):
+    // console.log('[asuTunnel] exposed');
+  } catch (e) {
+    // preload should never crash the app because of tunnel UI
+    // console.error('[asuTunnel] failed to expose', e);
+  }
+})();

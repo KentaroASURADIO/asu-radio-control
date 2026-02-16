@@ -1,0 +1,23 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("asu", {
+  
+  getConfig: () => ipcRenderer.invoke("asu:get-config"),
+  saveConfig: (cfg) => ipcRenderer.invoke("asu:save-config", cfg),
+getUrls: () => ipcRenderer.invoke("asu:get-urls"),
+  getStatus: () => ipcRenderer.invoke("asu:get-status"),
+  openExternal: (url) => ipcRenderer.invoke("asu:open-external", url),
+  quit: () => ipcRenderer.invoke("asu:quit"),
+});
+
+// --- cloudflared API (auto) ---
+const { ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("cloudflaredApi", {
+  startQuick: (localUrl) => ipcRenderer.invoke("cloudflared:startQuick", { localUrl }),
+  stop: () => ipcRenderer.invoke("cloudflared:stop"),
+  getState: () => ipcRenderer.invoke("cloudflared:getState"),
+  onEvent: (cb) => ipcRenderer.on("cloudflared:event", (_e, payload) => cb(payload)),
+});
+// --- /cloudflared API (auto) ---
+

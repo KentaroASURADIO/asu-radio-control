@@ -1,0 +1,523 @@
+const http = require("http");
+function httpGetJson(url){
+  return new Promise((resolve,reject)=>{
+    const req=http.get(url,(res)=>{
+      let body="";
+      res.setEncoding("utf8");
+      res.on("data",c=>body+=c);
+      res.on("end",()=>{
+        try{resolve({status:res.statusCode,json:JSON.parse(body)})}
+        catch(e){reject(e)}
+      });
+    });
+    req.on("error",reject);
+  });
+}
+
+const { app, BrowserWindow, ipcMain } = require("electron");
+const path = require("path");
+const fs = require("fs");
+const { spawn } = require("child_process");
+const axios = require("axios");
+const keytar = require("keytar");
+const Mustache = require("mustache");
+const { loadConfig, saveConfig, saveState, configPaths } = require("./config");
+const SERVICE = "AsuRadioControl";
+const ACCOUNT = "duckdns_token";
+
+let nginxProc = null;
+let icecastProc = null;
+
+function resPath(...p) {
+  // 開発中: プロジェクト直下 / パッケージ後: resources/
+  const base = app.isPackaged ? process.resourcesPath : __dirname;
+  return path.join(base, ...p);
+}
+
+function ensureDir(p) {
+  fs.mkdirSync(p, { recursive: true });
+}
+
+function writeFromTemplate(templateFile, outFile, view) {
+  const tpl = fs.readFileSync(templateFile, "utf8");
+  const rendered = Mustache.render(tpl, view);
+  fs.writeFileSync(outFile, rendered, "utf8");
+}
+
+function isProcessAlive(proc) {
+  return proc && proc.pid && !proc.killed;
+}
+
+function killProc(proc) {
+  try {
+    if (proc && !proc.killed) proc.kill("SIGTERM");
+  } catch (_) {}
+}
+
+// ===== process utils =====
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function safeReadFile(p) {
+  try { return fs.readFileSync(p, "utf8"); } catch { return null; }
+}
+
+async function httpGetText(url, timeoutMs = 800) {
+  const axios = require("axios");
+  const res = await axios.get(url, {
+    timeout: timeoutMs,
+    responseType: "text",
+    validateStatus: () => true,
+  });
+  return { status: res.status, text: typeof res.data === "string" ? res.data : "" };
+}
+
+async function checkIcecast(host = "127.0.0.1", port = 8000) {
+  const url = `http://${host}:${port}/status-json.xsl`;
+  try {
+    const r = await httpGetText(url, 1000);
+    if (r.status !== 200) return { ok: false, where: "icecast", status: r.status };
+    try {
+      JSON.parse(r.text.trim());
+      return { ok: true, where: "icecast", status: 200 };
+    } catch (e) {
+      return { ok: false, where: "icecast", status: 200, error: "json_parse_failed" };
+    }
+  } catch (e) {
+    return { ok: false, where: "icecast", error: e.code || String(e) };
+  }
+}
+
+async function checkNginxStream(host = "127.0.0.1", port = 8080, mount = "/asuradio") {
+  const url = `http://${host}:${port}${mount}`;
+  try {
+    const axios = require("axios");
+    const res = await axios.get(url, {
+      timeout: 1200,
+      responseType: "stream",
+      validateStatus: () => true,
+    });
+
+    // 200 でも stream は無限なので、少し読んだら即キャンセル
+    let bytes = 0;
+    res.data.on("data", (chunk) => {
+      bytes += chunk.length;
+      if (bytes > 32 * 1024) {
+        res.data.destroy(); // enough
+      }
+    });
+
+    // 少し待ってから判定
+    await new Promise((r) => setTimeout(r, 200));
+    const status = res.status;
+
+    return { ok: status === 200, where: "nginx", status, bytes };
+  } catch (e) {
+    return { ok: false, where: "nginx", error: e.code || String(e) };
+  }
+}
+
+function killProcHard(proc, timeoutMs = 1500) {
+  try {
+    if (!proc || !proc.pid) return;
+    try { proc.kill("SIGTERM"); } catch (_) {}
+    const pid = proc.pid;
+    setTimeout(() => {
+      try { process.kill(pid, "SIGKILL"); } catch (_) {}
+    }, timeoutMs);
+  } catch (_) {}
+}
+
+
+function safeUnlink(p) {
+  try { fs.unlinkSync(p); } catch {}
+}
+
+function killPid(pid, signal = "SIGTERM") {
+  try { process.kill(pid, signal); return true; } catch { return false; }
+}
+
+function killProcessGroup(pid, signal = "SIGTERM") {
+  try { process.kill(-pid, signal); return true; } catch { return false; }
+}
+// =========================
+
+function getRuntimeDir() {
+  // userData配下に展開して動かす（書き込みOK & 安定）
+  const base = path.join(app.getPath("userData"), "runtime");
+  ensureDir(base);
+  ensureDir(path.join(base, "logs"));
+  ensureDir(path.join(base, "nginx"));
+  ensureDir(path.join(base, "icecast"));
+  ensureDir(path.join(base, "web"));
+  ensureDir(path.join(base, "admin"));
+  return base;
+}
+
+function copyBundledBinariesIfNeeded(runtimeDir) {
+  // bundled 実体は resources/bundled にある想定（開発中は ./bundled）
+  const bundledNginx = resPath("bundled", "nginx", "nginx");
+  const bundledIce = resPath("bundled", "icecast", "icecast");
+
+  const outNginx = path.join(runtimeDir, "nginx", "nginx");
+  const outIce = path.join(runtimeDir, "icecast", "icecast");
+
+  if (!fs.existsSync(outNginx)) {
+    fs.copyFileSync(bundledNginx, outNginx);
+    fs.chmodSync(outNginx, 0o755);
+  }
+  if (!fs.existsSync(outIce)) {
+    fs.copyFileSync(bundledIce, outIce);
+    fs.chmodSync(outIce, 0o755);
+  }
+}
+
+function renderConfigsIfNeeded(runtimeDir) {
+  const iceConf = path.join(runtimeDir, "icecast", "icecast.xml");
+  const ngxConf = path.join(runtimeDir, "nginx", "nginx.conf");
+
+  if (!fs.existsSync(iceConf) || process.env.FORCE_REGEN === "1") {
+    writeFromTemplate(
+      resPath("templates", "icecast", "icecast.xml"),
+      iceConf,
+      {
+        DATA_DIR: runtimeDir,
+        ICECAST_PORT: 8000,
+        HOSTNAME: "127.0.0.1",
+        SOURCE_USER: "source",
+        SOURCE_PASSWORD: "change-me",
+        RELAY_PASSWORD: "change-me",
+        ADMIN_USER: "admin",
+        ADMIN_PASSWORD: "change-me",
+      }
+    );
+  }
+
+  if (!fs.existsSync(ngxConf) || process.env.FORCE_REGEN === "1") {
+    writeFromTemplate(
+      resPath("templates", "nginx", "nginx.conf"),
+      ngxConf,
+      {
+        DATA_DIR: runtimeDir,
+        ICECAST_PORT: 8000,
+        NGINX_HTTP_PORT: 8080, // 初期は権限不要の8080（80/443は後で）
+        NGINX_HTTPS_PORT: 8443,
+        SSL_CERT: path.join(runtimeDir, "ssl", "dev.crt"),
+        SSL_KEY: path.join(runtimeDir, "ssl", "dev.key"),
+      }
+    );
+  }
+
+  return { iceConf, ngxConf };
+}
+
+function startIcecast(runtimeDir, iceConf) {
+  if (isProcessAlive(icecastProc)) return;
+
+  const bin = path.join(runtimeDir, "icecast", "icecast");
+
+  icecastProc = spawn(bin, ["-c", iceConf], {
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: false,
+  });
+
+  icecastProc.stdout.on("data", (d) => {
+    console.log("[icecast]", d.toString());
+  });
+
+  icecastProc.stderr.on("data", (d) => {
+    console.error("[icecast]", d.toString());
+  });
+
+  icecastProc.on("exit", (code, signal) => {
+    console.error("Icecast exited", { code, signal });
+  });
+}
+
+function startNginx(runtimeDir, ngxConf) {
+  if (isProcessAlive(nginxProc)) return;
+
+  const bin = path.join(runtimeDir, "nginx", "nginx");
+  const prefix = path.join(runtimeDir, "nginx");
+  const errLogDir = path.join(runtimeDir, "logs");
+  const errLog = path.join(errLogDir, "nginx_error.log");
+
+  // ★ ここが重要：必ずディレクトリを作る
+  ensureDir(prefix);
+  ensureDir(errLogDir);
+
+  // ★ mime.types を必ずコピー
+  const mimeSrc = resPath("templates", "nginx", "mime.types");
+  const mimeDst = path.join(prefix, "mime.types");
+  if (!fs.existsSync(mimeDst)) {
+    fs.copyFileSync(mimeSrc, mimeDst);
+  }
+
+  nginxProc = spawn(bin, ["-p", prefix, "-c", ngxConf, "-e", errLog, "-g", "daemon off;"], {
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: false,
+  });
+
+  nginxProc.stdout.on("data", d => console.log("[nginx]", d.toString()));
+  nginxProc.stderr.on("data", d => console.error("[nginx]", d.toString()));
+  nginxProc.on("exit", (code, signal) =>
+    console.error("Nginx exited", { code, signal })
+  );
+}
+
+function stopAll() {
+  console.log("[stopAll] called");
+
+  // --- nginx: graceful quit (best effort) ---
+  try {
+    const runtimeDir = getRuntimeDir();
+    const bin = path.join(runtimeDir, "nginx", "nginx");
+    const prefix = path.join(runtimeDir, "nginx");
+    const { spawnSync } = require("child_process");
+    spawnSync(bin, ["-p", prefix, "-s", "quit"], { stdio: "ignore" });
+  } catch (_) {}
+
+  // hard kill fallback
+  killProcHard(nginxProc);
+
+  // --- icecast: pidfile kill (best effort) ---
+  try {
+    const runtimeDir = getRuntimeDir();
+    const pidPath = path.join(runtimeDir, "icecast", "icecast.pid");
+    if (fs.existsSync(pidPath)) {
+      const pid = Number(String(fs.readFileSync(pidPath)).trim());
+      if (pid > 1) {
+        try { process.kill(pid, "SIGTERM"); } catch (_) {}
+      }
+    }
+  } catch (_) {}
+
+  // hard kill fallback
+  killProcHard(icecastProc);
+
+  nginxProc = null;
+  icecastProc = null;
+}
+
+
+async function createWindow() {
+  const win = new BrowserWindow({
+    width: 900,
+    height: 740,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+    },
+  });
+
+  await win.loadFile("index.html");
+}
+
+// -------- 起動フロー --------
+app.whenReady().then(() => {
+const userDataDir = app.getPath("userData");
+const cfgRes = loadConfig(userDataDir);
+
+if (!cfgRes.ok) {
+  console.error(cfgRes.error);
+  app.quit();
+  return;
+}
+
+const appConfig = cfgRes.config;
+console.log("Loaded config:", appConfig);
+
+  // [TEST] Icecast status check once at boot (safe even if Icecast is down)
+  setTimeout(async () => {
+  try {
+    const r = await httpGetJson("http://127.0.0.1:8000/status-json.xsl");
+    console.log("[TEST icecast-status]", r.status, r.json?.icestats?.server_id);
+  } catch (e) {
+    console.log("[TEST icecast-status] failed", String(e));
+  }
+}, 500);
+
+  const runtimeDir = getRuntimeDir();
+  copyBundledBinariesIfNeeded(runtimeDir);
+  const { iceConf, ngxConf } = renderConfigsIfNeeded(runtimeDir);
+
+  
+  try {
+    ensureNginxHttps(ngxConf, runtimeDir, appConfig);
+  } catch (e) {
+    console.error("[nginx] ensure https failed", String(e));
+  }
+// 起動（最小構成）
+  startIcecast(runtimeDir, iceConf);
+  startNginx(runtimeDir, ngxConf);
+
+  createWindow();
+});
+
+// 終了時に止める
+app.on("before-quit", () => stopAll());
+app.on("window-all-closed", () => {
+  // macは常駐文化あるが、今回は終了に合わせて止める
+  stopAll();
+  if (process.platform !== "darwin") app.quit();
+});
+
+
+// ===== Icecast status (STEP 1) =====
+function parseIcecastStatus(jsonText) {
+  try {
+    const data = JSON.parse(jsonText);
+    const stats = data && data.icestats ? data.icestats : null;
+    if (!stats) return { ok: false, error: "icestats missing" };
+
+    // Icecastは source が「単体オブジェクト」or「配列」の両方ありうる
+    let src = stats.source;
+    if (Array.isArray(src)) {
+      // mount-name が一致するものを優先
+      src = src.find(s => s && (s.listenurl || "").includes("/asuradio")) || src[0] || null;
+    }
+
+    if (!src) {
+      return {
+        ok: true,
+        onAir: false,
+        mount: "/asuradio",
+        listeners: 0,
+      };
+    }
+
+    const listeners = Number(src.listeners ?? 0);
+    const bitrate = Number(src.bitrate ?? src["icy-br"] ?? 0);
+
+    return {
+      ok: true,
+      onAir: true,
+      mount: (src.server_name || src.mount || "/asuradio"),
+      listenurl: src.listenurl || "http://127.0.0.1:8000/asuradio",
+      listeners,
+      bitrate,
+      codec: src.server_type || src.server_description || null,
+      title: src.title || null,
+      artist: src.artist || null,
+    };
+  } catch (e) {
+    return { ok: false, error: "status-json parse failed", detail: String(e) };
+  }
+}
+
+// renderer(UI) から呼ぶ： window.api.icecastStatus()
+ipcMain.handle("icecast-status", async () => {
+  try {
+    const url = "http://127.0.0.1:8000/status-json.xsl";
+    const res = await axios.get(url, {
+      timeout: 3000,
+      responseType: "text",
+      headers: { "User-Agent": "asu-radio-control" },
+      validateStatus: () => true,
+    });
+
+    if (res.status !== 200 || typeof res.data !== "string") {
+      return { ok: false, error: "Icecast status fetch failed", status: res.status };
+    }
+
+    const parsed = parseIcecastStatus(res.data);
+    return parsed;
+  } catch (e) {
+    return { ok: false, error: "Icecast status request error", detail: String(e) };
+  }
+});
+
+// ===== /Icecast status (STEP 1) =====
+
+
+// -------- 既存DDNS機能 --------
+
+// グローバルIP取得
+ipcMain.handle("get-public-ip", async () => {
+  const urls = [
+    "https://api.ipify.org?format=json",
+    "https://ipinfo.io/json",
+    "https://ifconfig.me/all.json",
+  ];
+
+  for (const url of urls) {
+    try {
+      const res = await axios.get(url, { timeout: 5000 });
+      const ip =
+        res.data?.ip ||
+        res.data?.IPAddress ||
+        res.data?.ip_address ||
+        res.data?.ipAddr;
+
+      if (ip && typeof ip === "string" && ip.includes(".")) {
+        if (!ip.startsWith("192.") && !ip.startsWith("10.") && !ip.startsWith("172.")) {
+          return { ok: true, ip, source: url };
+        }
+      }
+    } catch (_) {}
+  }
+  return { ok: false, error: "IP取得に失敗しました（ネット接続を確認）" };
+});
+
+// DuckDNSトークン保存
+ipcMain.handle("duckdns-set-token", async (_evt, { token }) => {
+  if (!token || token.length < 10) return { ok: false, error: "キーが短すぎます" };
+  await keytar.setPassword(SERVICE, ACCOUNT, token);
+  return { ok: true };
+});
+
+// DuckDNS更新
+ipcMain.handle("duckdns-update", async (_evt, { domain, ip }) => {
+  const token = await keytar.getPassword(SERVICE, ACCOUNT);
+  if (!token) return { ok: false, error: "更新キーが未設定です" };
+  if (!domain) return { ok: false, error: "domainが未指定です" };
+  if (!ip) return { ok: false, error: "ipが未指定です" };
+
+  try {
+    const res = await axios.get("https://www.duckdns.org/update", {
+      timeout: 8000,
+      params: { domains: domain, token, ip },
+    });
+
+    const text = (res.data || "").toString().trim();
+    if (text === "OK") return { ok: true, result: "OK" };
+    return { ok: false, error: `DuckDNS応答がKO: ${text}` };
+  } catch (e) {
+    return { ok: false, error: `DuckDNS更新に失敗: ${e.message}` };
+  }
+});
+
+
+function ensureNginxHttps(ngxConfPath, runtimeDir, appConfig) {
+  const fs = require("fs");
+  const path = require("path");
+  const { spawnSync } = require("child_process");
+
+  const httpsPort =
+    (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.nginxHttps) || 8443;
+
+  const sslDir = path.join(runtimeDir, "ssl");
+  const crt = path.join(sslDir, "dev.crt");
+  const key = path.join(sslDir, "dev.key");
+  fs.mkdirSync(sslDir, { recursive: true });
+
+  if (!fs.existsSync(crt) || !fs.existsSync(key)) {
+    const r = spawnSync("openssl", [
+      "req","-x509","-newkey","rsa:2048","-nodes","-days","3650",
+      "-keyout", key,
+      "-out", crt,
+      "-subj", "/CN=localhost"
+    ], { stdio: "ignore" });
+    if (r.error) throw r.error;
+  }
+
+  let conf = fs.readFileSync(ngxConfPath, "utf8");
+
+  conf = conf.replaceAll("&#x2F;", "/");
+
+  conf = conf.replace(/listen\s+ssl\s*;/g, `listen  ssl;`);
+  conf = conf.replace(/ssl_certificate\s*;\s*/g, `ssl_certificate "";\n`);
+  conf = conf.replace(/ssl_certificate_key\s*;\s*/g, `ssl_certificate_key "";\n`);
+
+  fs.writeFileSync(ngxConfPath, conf, "utf8");
+}

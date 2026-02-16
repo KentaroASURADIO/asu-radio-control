@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>asu-radio-control</title>
+  <style>
+    :root{
+      --bg:#0b1020; --panel:#121a33; --text:#e9ecff; --muted:#aab2d6;
+      --ok:#25c26e; --ng:#ff4d6d; --warn:#ffd166;
+      --btn:#1c2a55; --btn2:#24356d;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: radial-gradient(1200px 700px at 20% 10%, #1a2a5a 0%, var(--bg) 60%);
+      color:var(--text);
+    }
+    .wrap{max-width:980px;margin:0 auto;padding:20px}
+    .top{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+    h1{font-size:20px;margin:0}
+    .muted{color:var(--muted);font-size:12px}
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+      margin-bottom:12px;
+    }
+    .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .title{font-weight:800;font-size:14px}
+    .big{
+      font-size:18px;
+      font-weight:900;
+      letter-spacing:.2px;
+    }
+    .badge{
+      display:inline-flex;align-items:center;justify-content:center;
+      padding:6px 12px;border-radius:999px;font-weight:900;font-size:12px;
+      border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.06);
+      min-width:110px;
+    }
+    .badge.ok{color:#062713;background:rgba(37,194,110,.92);border-color:rgba(37,194,110,.92)}
+    .badge.ng{color:#2a060c;background:rgba(255,77,109,.92);border-color:rgba(255,77,109,.92)}
+    .badge.warn{color:#2a2006;background:rgba(255,209,102,.92);border-color:rgba(255,209,102,.92)}
+    .info{margin-top:10px;color:var(--muted);font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+    .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+    button{
+      cursor:pointer;border:1px solid rgba(255,255,255,0.12);
+      color:var(--text);background:var(--btn);
+      padding:10px 12px;border-radius:12px;font-weight:800;font-size:13px;
+    }
+    button:hover{background:var(--btn2)}
+    button.danger{background:rgba(255,77,109,0.2);border-color:rgba(255,77,109,0.35)}
+    button.danger:hover{background:rgba(255,77,109,0.28)}
+    .grid{display:grid;grid-template-columns:1fr;gap:12px}
+    @media (min-width:820px){.grid{grid-template-columns:1fr 1fr}}
+    code{color:#d9e1ff}
+    details{margin-top:10px}
+    summary{cursor:pointer;color:var(--muted);font-weight:800}
+    .kv{display:grid;grid-template-columns:120px 1fr;gap:8px;margin-top:10px;font-size:12px;color:var(--muted)}
+    .kv div:nth-child(odd){color:#c9d1ff}
+  </style>
+<style>
+.dev-only{display:none!important;}
+</style>
+<style>
+/* hide broken inline-style text garbage */
+
+</style>
+</head>
+<body>
+
+
+
+  <!-- Listener mini -->
+  <div id="listenerMini" style="margin:10px 16px 0; padding:10px 12px; border-radius:14px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.06); display:inline-block;">
+    <div style="opacity:.75; font-size:12px; letter-spacing:2px; font-weight:800;">LISTENER</div>
+    <div id="listenerNumber" style="font-size:34px; line-height:1; font-weight:900;">0</div>
+  </div>
+
+<!-- ===== Broadcast Banner ===== -->
+" style="
+top:0;
+width:100%;
+padding:28px 0;
+text-align:center;
+font-size:42px;
+font-weight:800;
+letter-spacing:2px;
+background:#333;
+color:white;
+border-bottom:4px solid rgba(0,0,0,0.2);
+">
+</div>
+
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>asu-radio-control</h1>
+        <div class="muted">最終更新: <span id="lastUpdate">-</span></div>
+      </div>
+      <div class="btns" style="margin:0">
+        <button id="btnRefresh">更新</button>
+        <button id="btnQuit" class="danger">終了</button>
+      </div>
+    </div>
+
+
+    <!-- 放送中/停止中（大表示） -->
+    <div class="card" id="onAirBanner">
+      <div class="row">
+        <div>
+          <div class="title">放送状態</div>
+          <div id="onAirText" class="big" style="font-size:28px;letter-spacing:.6px">確認中…</div>
+          <div id="onAirHint" class="info" style="margin-top:6px">-</div>
+        </div>
+        <span id="onAirBadge" class="badge warn" style="min-width:140px;font-size:14px;padding:10px 14px">確認中</span>
+      </div>
+    </div>
+
+    <!-- 全体ステータス -->
+    <div class="card dev-only">
+      <div class="row">
+        <div>
+          <div class="title">いまの状態</div>
+          <div id="overallText" class="big">-</div>
+        </div>
+        <span id="overallBadge" class="badge warn">確認中</span>
+      </div>
+      <div id="overallHint" class="info">-</div>
+    </div>
+
+    <!-- やること -->
+    <div class="card dev-only">
+      <div class="title">次にやること</div>
+      <div id="nextAction" class="info">-</div>
+    </div>
+
+    <!-- URL -->
+    <div class="card">
+      <div class="title">リスナー用URL（この2つを配ればOK）</div>
+      <div class="info">
+HTTP（テスト用）: <code id="urlHttp">-</code>
+HTTPS（本番想定）: <code id="urlHttps">-</code>
+※HTTPSは自己署名の警告が出ます（開発中は正常）
+      </div>
+      <div class="info" style="margin-top:10px">
+        本番URL（ホームページ埋め込み用）：
+      </div>
+      <input id="publicBaseUrl" placeholder="例）https://streaming.fm-shinjo-asuradi.com" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.06);color:var(--fg);outline:none">
+      <div class="info">
+        ※ここを入れると「埋め込みコードをコピー」が本番URLで発行されます（危険サイト表示を回避）
+      </div>
+      <div class="btns" style="margin-top:10px">
+        <button id="btnSavePublicUrl">本番URLを保存</button>
+      </div>
+
+
+
+      <div class="btns">
+        <button id="btnOpenHttp">HTTPで開く</button>
+        <button id="btnOpenHttps">HTTPSで開く</button>
+        <button id="btnCopyEmbed">埋め込みコードをコピー</button>
+        <button id="btnCopyStreamUrl">配信用URLをコピー</button>
+      </div>
+    </div>
+
+    <!-- 詳細 -->
+    <div class="grid">
+      <div class="card">
+        <div class="row">
+          <div class="title">配信サーバー（Icecast）</div>
+          <span id="bIce" class="badge ng">-</span>
+        </div>
+        <div id="iceInfo" class="info">-</div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <div class="title">中継（Nginx）</div>
+          <span id="bProxy" class="badge ng">-</span>
+        </div>
+        <div id="proxyInfo" class="info">-</div>
+
+        <details>
+          <summary>詳細（専門向け）</summary>
+          <div class="kv">
+            <div>HTTP</div><div id="httpInfo">-</div>
+            <div>HTTPS</div><div id="httpsInfo">-</div>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+    <!-- 接続チェック（トラブルシューティング） -->
+    <div class="card">
+      <div class="title">接続チェック（どこで止まってるか一目で分かる）</div>
+      <div class="info">緑=OK / 黄=接続なし（放送してないだけ） / 赤=エラー</div>
+
+      <div id="flow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;font-weight:900">
+        <div class="node" id="nButt">BUTT（送信）</div>
+        <div class="arrow">→</div>
+        <div class="node" id="nIce">Icecast（受信）</div>
+        <div class="arrow">→</div>
+        <div class="node" id="nHttp">入口HTTP</div>
+        <div class="arrow">→</div>
+        <div class="node" id="nHttps">入口HTTPS</div>
+        <div class="arrow">→</div>
+        <div class="node" id="nListener">リスナー</div>
+      </div>
+
+      <details style="margin-top:10px">
+        <summary style="cursor:pointer;color:var(--muted);font-weight:900">判定ルール（確認用）</summary>
+        <div class="info">
+・BUTT（送信）：Icecast の status に source が出たら緑（放送中）。無ければ黄（未送信）。
+・Icecast：status-json が取れれば緑。取れなければ赤。
+・入口HTTP/HTTPS：それぞれの status-json が取れれば緑。取れなければ赤。
+・リスナー：入口がどちらか生きていれば緑。
+        </div>
+      </details>
+
+      <style>
+        .node{
+          padding:10px 14px;border-radius:12px;
+          background:rgba(255,255,255,0.06);
+          border:1px solid rgba(255,255,255,0.14);
+          font-size:13px;
+        }
+        .node.ok{background:rgba(37,194,110,.92);border-color:rgba(37,194,110,.92);color:#062713}
+        .node.warn{background:rgba(255,209,102,.92);border-color:rgba(255,209,102,.92);color:#2a2006}
+        .node.ng{background:rgba(255,77,109,.92);border-color:rgba(255,77,109,.92);color:#2a060c}
+        .arrow{opacity:.7}
+      </style>
+    </div>
+
+
+  <script src="./renderer.js"></script>
+</body>
+</html>
