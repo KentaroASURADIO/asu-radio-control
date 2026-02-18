@@ -143,13 +143,13 @@ function wire(){
   // 配信用URLをコピー（/asuradio）
   const btnUrl = el("btnCopyStreamUrl");
   if (btnUrl){
-    btnUrl.addEventListener("click", async()=>{
-      const urls = await window.asu.getUrls();
-      const streamUrl = urls.https.replace(/\/+$/,"") + "/asuradio";
-      const ok = await copyText(streamUrl);
-      btnUrl.textContent = ok ? "URLコピーOK" : "コピー失敗";
-      setTimeout(()=> btnUrl.textContent="配信用URLをコピー", 1200);
-    });
+btnUrl.addEventListener("click", async()=>{
+  const stationId = getStationId();
+  const shareUrl = `https://asuradiocontrol.live/u/${stationId}/listen`;
+  const ok = await copyText(shareUrl);
+  btnUrl.textContent = ok ? "URLコピーOK" : "コピー失敗";
+  setTimeout(()=> btnUrl.textContent="配信用URLをコピー", 1200);
+});
   }
 
 
@@ -254,7 +254,6 @@ if (src){
   }
 }
 
-
 // ===== ON AIR (big) + Embed code copy =====
 function setOnAir(kind, title, hint){
   const b = document.getElementById("onAirBadge");
@@ -263,6 +262,18 @@ function setOnAir(kind, title, hint){
   if (b){ b.className = "badge " + kind; b.textContent = title; }
   if (t){ t.textContent = title; }
   if (h){ h.textContent = hint || ""; }
+}
+
+function getStationId(){
+  let id = (localStorage.getItem("asu.stationId") || "").trim();
+  if (!id){
+    const raw = (globalThis.crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : (String(Math.random()).slice(2) + Date.now());
+    id = raw.replace(/-/g, "").slice(0, 12); // 12桁固定
+    localStorage.setItem("asu.stationId", id);
+  }
+  return id;
 }
 
 // クリップボードへコピー（fallback付き）
