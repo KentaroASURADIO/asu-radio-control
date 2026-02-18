@@ -1,4 +1,4 @@
-const tunnelManager = require("./tunnel_manager");
+		const tunnelManager = require("./tunnel_manager");
 let CURRENT_CONFIG = null;
 
 const http = require("http");
@@ -540,30 +540,19 @@ function ensureNginxHttps(ngxConfPath, runtimeDir, appConfig) {
 
 // ---- Tunnel IPC (safe append) ----
 try {
-  const fs = require("fs");
-  const path = require("path");
   const { ipcMain, clipboard } = require("electron");
-
-  function readTunnelStateSafe() {
-    try {
-      const p = path.join(__dirname, "runtime", "tunnel", "state.json");
-      if (!fs.existsSync(p)) return { status: "none" };
-      return JSON.parse(fs.readFileSync(p, "utf-8"));
-    } catch (e) {
-      return { status: "none", error: String(e && e.message ? e.message : e) };
-    }
-  }
 
   // 既に登録済みなら二重登録しない
   if (!ipcMain._asuTunnelRegistered) {
     ipcMain._asuTunnelRegistered = true;
 
     ipcMain.handle("asu:get-tunnel-state", async () => {
-      return readTunnelStateSafe();
+      // tunnel_manager の状態を唯一の真実にする
+      return tunnelManager.status();
     });
 
     ipcMain.handle("asu:copy-tunnel-url", async () => {
-      const st = readTunnelStateSafe();
+      const st = tunnelManager.status();
       const url = st && st.publicUrl;
       if (!url) return false;
       clipboard.writeText(String(url));
@@ -571,6 +560,7 @@ try {
     });
   }
 } catch (e) {
-  // ここで落とさない
   console.log("[tunnel-ipc] init error", String(e));
 }
+
+
