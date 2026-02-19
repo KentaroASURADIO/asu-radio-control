@@ -225,30 +225,13 @@ async function checkIcecast(host = "127.0.0.1", port = 8000) {
   }
 }
 
-async function checkNginxStream(host = "127.0.0.1", port = 8080, mount = "/asuradio") {
-  const url = `http://${host}:${port}${mount}`;
+async function checkNginxStream(host = "127.0.0.1", port = 8080) {
+  // NOTE: ストリーム(/asuradio)をヘルスチェックに使うと接続数を食い潰す。
+  //       Nginxの生存は軽量な /healthz で確認する。
+  const url = `http://${host}:${port}/healthz`;
   try {
-    const axios = require("axios");
-    const res = await axios.get(url, {
-      timeout: 1200,
-      responseType: "stream",
-      validateStatus: () => true,
-    });
-
-    // 200 でも stream は無限なので、少し読んだら即キャンセル
-    let bytes = 0;
-    res.data.on("data", (chunk) => {
-      bytes += chunk.length;
-      if (bytes > 32 * 1024) {
-        res.data.destroy(); // enough
-      }
-    });
-
-    // 少し待ってから判定
-    await new Promise((r) => setTimeout(r, 200));
-    const status = res.status;
-
-    return { ok: status === 200, where: "nginx", status, bytes };
+    const r = await httpGetText(url, 800);
+    return { ok: r.status === 200, where: "nginx", status: r.status };
   } catch (e) {
     return { ok: false, where: "nginx", error: e.code || String(e) };
   }
