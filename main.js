@@ -455,11 +455,14 @@ function stopAll() {
     }
   } catch (_) {}
 
-  // hard kill fallback
   killProcHard(icecastProc);
 
-  if (wdTimer) { clearInterval(wdTimer); wdTimer = null; }
-
+  if (wdTimer) {
+    clearInterval(wdTimer);
+    wdTimer = null;
+    console.log("[watchdog] stopped");
+  }
+  
   nginxProc = null;
   icecastProc = null;
 }
