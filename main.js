@@ -645,6 +645,12 @@ createWindow();
 // 終了時に止める
 app.on("before-quit", () => stopAll());
 app.on("window-all-closed", () => {
+  stopAll();
+  app.quit(); // ★macでも必ず終了（停止防止・盗聴防止）
+});
+
+
+app.on("window-all-closed", () => {
   // macは常駐文化あるが、今回は終了に合わせて止める
   stopAll();
   if (process.platform !== "darwin") app.quit();
