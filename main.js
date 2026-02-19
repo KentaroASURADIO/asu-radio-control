@@ -30,6 +30,165 @@ const ACCOUNT = "duckdns_token";
 
 let nginxProc = null;
 let icecastProc = null;
+const net = require("net");
+
+function isPortListening(host, port, timeoutMs = 300) {
+  return new Promise((resolve) => {
+    const sock = new net.Socket();
+    let done = false;
+
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      try { sock.destroy(); } catch (_) {}
+      resolve(ok);
+    };
+
+    sock.setTimeout(timeoutMs);
+    sock.once("connect", () => finish(true));
+    sock.once("timeout", () => finish(false));
+    sock.once("error", () => finish(false));
+
+    sock.connect(port, host);
+  });
+}
+
+// --- watchdog (24h endurance) ---
+let wdTimer = null;
+let wdFail = 0;
+let wdCooldownUntil = 0;
+
+const WD_INTERVAL_MS = 30_000;   // 30s
+const WD_TIMEOUT_MS  = 5_000;    // 5s
+const WD_COOLDOWN_MS = 5 * 60_000; // 5min
+
+function terminateChild(child) {
+  if (!child) return;
+  try { child.kill("SIGTERM"); } catch (_) {}
+  setTimeout(() => { try { child.kill("SIGKILL"); } catch (_) {} }, 1500);
+}
+
+function probeStreamOnce(url, timeoutMs) {
+  return new Promise((resolve) => {
+    const u = new URL(url);
+    const mod = (u.protocol === "https:") ? https : require("http");
+
+    const req = mod.request(
+      {
+        protocol: u.protocol,
+        hostname: u.hostname,
+        port: u.port,
+        path: u.pathname + (u.search || ""),
+        method: "GET",
+        headers: { Range: "bytes=0-0" }, // 先頭1バイトで即判定を狙う
+        rejectUnauthorized: false, // curl -k 相当（ローカル自己署名対策）
+      },
+      (res) => {
+        const code = res.statusCode || 0;
+
+        // 200/206 を成功扱い（ストリームは206になりがち）
+        if (code === 200 || code === 206) {
+          let done = false;
+          res.once("data", () => {
+            if (done) return;
+            done = true;
+            try { req.destroy(); } catch (_) {}
+            try { res.destroy(); } catch (_) {}
+            resolve({ ok: true, code });
+          });
+
+          // データが来ない場合もあるので保険
+          res.once("end", () => resolve({ ok: true, code }));
+          return;
+        }
+
+        resolve({ ok: false, code });
+      }
+    );
+
+    req.on("timeout", () => {
+      try { req.destroy(); } catch (_) {}
+      resolve({ ok: false, code: 0, error: "timeout" });
+    });
+
+    req.on("error", (e) => resolve({ ok: false, code: 0, error: String(e && e.message ? e.message : e) }));
+    req.setTimeout(timeoutMs);
+    req.end();
+  });
+}
+
+async function restartTunnelBestEffort() {
+  try { if (tunnelManager && tunnelManager.stop) tunnelManager.stop(); } catch (_) {}
+  try { if (tunnelManager && tunnelManager.start) tunnelManager.start(); } catch (e) {
+    console.log("[watchdog] tunnel restart error", String(e && e.message ? e.message : e));
+  }
+}
+
+function startWatchdog(runtimeDir, iceConf, ngxConf) {
+  if (wdTimer) return; // 二重起動防止
+  console.log("[watchdog] start");
+
+  wdTimer = setInterval(async () => {
+    try {
+      if (Date.now() < wdCooldownUntil) return;
+
+      const httpsPort =
+        (CURRENT_CONFIG &&
+          CURRENT_CONFIG.ports &&
+          CURRENT_CONFIG.ports.preferred &&
+          CURRENT_CONFIG.ports.preferred.nginxHttps) ||
+        8443;
+
+      const url = `https://127.0.0.1:${httpsPort}/asuradio`;
+      const r = await probeStreamOnce(url, WD_TIMEOUT_MS);
+
+      if (r.ok) {
+        wdFail = 0;
+        return;
+      }
+
+      wdFail += 1;
+      console.log("[watchdog] stream check failed", { wdFail, code: r.code, err: r.error });
+
+      if (wdFail === 1) {
+        // 1回目: Nginxだけ再起動
+        terminateChild(nginxProc);
+        nginxProc = null;
+        startNginx(runtimeDir, ngxConf);
+        return;
+      }
+
+      if (wdFail === 2) {
+        // 2回目: Icecast → Nginx
+        terminateChild(icecastProc);
+        icecastProc = null;
+        startIcecast(runtimeDir, iceConf);
+
+        terminateChild(nginxProc);
+        nginxProc = null;
+        startNginx(runtimeDir, ngxConf);
+        return;
+      }
+
+      // 3回目以降: Tunnelも含めて全回復 → クールダウン
+      await restartTunnelBestEffort();
+
+      terminateChild(icecastProc);
+      icecastProc = null;
+      startIcecast(runtimeDir, iceConf);
+
+      terminateChild(nginxProc);
+      nginxProc = null;
+      startNginx(runtimeDir, ngxConf);
+
+      wdFail = 0;
+      wdCooldownUntil = Date.now() + WD_COOLDOWN_MS;
+      console.log("[watchdog] cooldown", { until: new Date(wdCooldownUntil).toISOString() });
+    } catch (e) {
+      console.log("[watchdog] tick error", String(e && e.message ? e.message : e));
+    }
+  }, WD_INTERVAL_MS);
+}
 
 function resPath(...p) {
   // 開発中: プロジェクト直下 / パッケージ後: resources/
@@ -299,6 +458,8 @@ function stopAll() {
   // hard kill fallback
   killProcHard(icecastProc);
 
+  if (wdTimer) { clearInterval(wdTimer); wdTimer = null; }
+
   nginxProc = null;
   icecastProc = null;
 }
@@ -433,11 +594,36 @@ CURRENT_CONFIG = appConfig;
   } catch (e) {
     console.error("[nginx] ensure https failed", String(e));
   }
-// 起動（最小構成）
-  startIcecast(runtimeDir, iceConf);
-  startNginx(runtimeDir, ngxConf);
+// 起動（最小構成）※二重起動防止つき
+(async () => {
+  const icePort =
+    (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.icecast) || 8000;
+  const httpPort =
+    (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.nginxHttp) || 8080;
+  const httpsPort =
+    (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.nginxHttps) || 8443;
 
-  createWindow();
+  const iceUp = await isPortListening("127.0.0.1", icePort);
+  const httpUp = await isPortListening("127.0.0.1", httpPort);
+  const httpsUp = await isPortListening("127.0.0.1", httpsPort);
+
+  if (!iceUp) {
+    console.log("[boot] icecast not listening -> start");
+    startIcecast(runtimeDir, iceConf);
+  } else {
+    console.log("[boot] icecast already listening -> skip");
+  }
+
+  if (!httpUp || !httpsUp) {
+    console.log("[boot] nginx not listening -> start", { httpUp, httpsUp });
+    startNginx(runtimeDir, ngxConf);
+  } else {
+    console.log("[boot] nginx already listening -> skip");
+  }
+
+  startWatchdog(runtimeDir, iceConf, ngxConf);
+})();
+createWindow();
 });
 
 // 終了時に止める
