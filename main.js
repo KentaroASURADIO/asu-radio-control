@@ -130,62 +130,36 @@ function startWatchdog(runtimeDir, iceConf, ngxConf) {
 
   wdTimer = setInterval(async () => {
     try {
-      if (Date.now() < wdCooldownUntil) return;
 
-      const httpsPort =
+      const ports =
         (CURRENT_CONFIG &&
           CURRENT_CONFIG.ports &&
-          CURRENT_CONFIG.ports.preferred &&
-          CURRENT_CONFIG.ports.preferred.nginxHttps) ||
-        8443;
+          CURRENT_CONFIG.ports.preferred) || {};
 
-      const url = `https://127.0.0.1:${httpsPort}/asuradio`;
-      const r = await probeStreamOnce(url, WD_TIMEOUT_MS);
+      const icePort   = ports.icecast   || 8000;
+      const httpPort  = ports.nginxHttp || 8080;
+      const httpsPort = ports.nginxHttps || 8443;
 
-      if (r.ok) {
-        wdFail = 0;
-        return;
+      // --- Icecast check ---
+      const iceUp = await isPortListening("127.0.0.1", icePort);
+      if (!iceUp) {
+        console.log("[watchdog] icecast down -> start");
+        try { startIcecast(runtimeDir, iceConf); }
+        catch (e) { console.log("[watchdog] startIcecast failed", String(e)); }
       }
 
-      wdFail += 1;
-      console.log("[watchdog] stream check failed", { wdFail, code: r.code, err: r.error });
-
-      if (wdFail === 1) {
-        // 1回目: Nginxだけ再起動
-        terminateChild(nginxProc);
-        nginxProc = null;
-        startNginx(runtimeDir, ngxConf);
-        return;
+      // --- HTTPS check ---
+      const httpsUp = await isPortListening("127.0.0.1", httpsPort);
+      if (!httpsUp) {
+        console.log("[watchdog] nginx(https) down -> start");
+        try { startNginx(runtimeDir, ngxConf); }
+        catch (e) { console.log("[watchdog] startNginx failed", String(e)); }
       }
 
-      if (wdFail === 2) {
-        // 2回目: Icecast → Nginx
-        terminateChild(icecastProc);
-        icecastProc = null;
-        startIcecast(runtimeDir, iceConf);
+      if (Date.now() < wdCooldownUntil) return;
 
-        terminateChild(nginxProc);
-        nginxProc = null;
-        startNginx(runtimeDir, ngxConf);
-        return;
-      }
-
-      // 3回目以降: Tunnelも含めて全回復 → クールダウン
-      await restartTunnelBestEffort();
-
-      terminateChild(icecastProc);
-      icecastProc = null;
-      startIcecast(runtimeDir, iceConf);
-
-      terminateChild(nginxProc);
-      nginxProc = null;
-      startNginx(runtimeDir, ngxConf);
-
-      wdFail = 0;
-      wdCooldownUntil = Date.now() + WD_COOLDOWN_MS;
-      console.log("[watchdog] cooldown", { until: new Date(wdCooldownUntil).toISOString() });
     } catch (e) {
-      console.log("[watchdog] tick error", String(e && e.message ? e.message : e));
+      console.log("[watchdog] loop error", String(e));
     }
   }, WD_INTERVAL_MS);
 }
@@ -376,6 +350,7 @@ function renderConfigsIfNeeded(runtimeDir) {
 
 function startIcecast(runtimeDir, iceConf) {
   if (isProcessAlive(icecastProc)) return;
+  if (icecastProc) icecastProc = null;
 
   const bin = path.join(runtimeDir, "icecast", "icecast");
 
@@ -394,11 +369,13 @@ function startIcecast(runtimeDir, iceConf) {
 
   icecastProc.on("exit", (code, signal) => {
     console.error("Icecast exited", { code, signal });
+     icecastProc = null;
   });
 }
 
 function startNginx(runtimeDir, ngxConf) {
   if (isProcessAlive(nginxProc)) return;
+  if (nginxProc) nginxProc = null;
 
   const bin = path.join(runtimeDir, "nginx", "nginx");
   const prefix = path.join(runtimeDir, "nginx");
@@ -423,9 +400,10 @@ function startNginx(runtimeDir, ngxConf) {
 
   nginxProc.stdout.on("data", d => console.log("[nginx]", d.toString()));
   nginxProc.stderr.on("data", d => console.error("[nginx]", d.toString()));
-  nginxProc.on("exit", (code, signal) =>
-    console.error("Nginx exited", { code, signal })
-  );
+  nginxProc.on("exit", (code, signal) => {
+    console.error("Nginx exited", { code, signal });
+    nginxProc = null; // ★外部kill/異常終了後に復旧できるように
+  });
 }
 
 function stopAll() {
@@ -496,54 +474,99 @@ ipcMain.handle("asu:quit", async () => {
 });
 
 ipcMain.handle("asu:get-status", async () => {
-  // 返す形は renderer がそのまま使う
-  const out = {
-    icecast: { ok: false, msg: "down", live: false, mount: null, listeners: null },
-    nginxHttp: { ok: false, msg: "down", live: false },
-    nginxHttps: { ok: true, msg: "enabled (no httpsGetJson)" },
-  };
+  const ports =
+    (CURRENT_CONFIG &&
+      CURRENT_CONFIG.ports &&
+      CURRENT_CONFIG.ports.preferred) || {};
 
-  // Icecast (direct)
-  try {
-    const r = await httpGetJson("http://127.0.0.1:8000/status-json.xsl");
-    const stats = r && r.json && r.json.icestats ? r.json.icestats : null;
-    const src = stats ? stats.source : null;
+  const icePort   = ports.icecast   || 8000;
+  const httpPort  = ports.nginxHttp || 8080;
+  const httpsPort = ports.nginxHttps || 8443;
 
-    const hasSource = Array.isArray(src) ? (src.length > 0) : !!src;
-    const first = Array.isArray(src) ? (src[0] || null) : src;
+  const iceUrl  = `http://127.0.0.1:${icePort}/asuradio`;
+  const httpUrl = `http://127.0.0.1:${httpPort}/asuradio`;
+  const httpsUrl = `https://127.0.0.1:${httpsPort}/asuradio`;
 
-    const listeners = first && first.listeners != null ? Number(first.listeners) : null;
-    const mount = first && first.listenurl ? String(first.listenurl) : null;
+  // 1byteだけ取れれば「音源到達OK」とみなす（製品思想：落ちない配信）
+  async function rangeOk(url, timeoutMs = 3000) {
+    return new Promise((resolve) => {
+      try {
+        const u = new URL(url);
+        const mod = u.protocol === "https:" ? require("https") : require("http");
 
-    out.icecast.ok = (r.status === 200);
-    out.icecast.live = !!hasSource;
-    out.icecast.listeners = listeners;
-    out.icecast.mount = mount;
-    out.icecast.msg = hasSource ? `ON AIR` : `OFF AIR (no source)`;
-  } catch (e) {
-    out.icecast.ok = false;
-    out.icecast.live = false;
-    out.icecast.msg = String(e);
+        const req = mod.request(
+          {
+            protocol: u.protocol,
+            hostname: u.hostname,
+            port: u.port,
+            path: u.pathname + u.search,
+            method: "GET",
+            headers: { Range: "bytes=0-0" },
+            timeout: timeoutMs,
+            rejectUnauthorized: false, // https://127.0.0.1 用
+          },
+          (res) => {
+            const ok = (res.statusCode === 200 || res.statusCode === 206);
+            // すぐ閉じる（耐久のため）
+            res.resume();
+            res.on("end", () => resolve(ok));
+            // endが来ないケースもあるので保険
+            setTimeout(() => resolve(ok), 100);
+          }
+        );
+
+        req.on("timeout", () => { try { req.destroy(); } catch (_) {} resolve(false); });
+        req.on("error", () => resolve(false));
+        req.end();
+      } catch (_) {
+        resolve(false);
+      }
+    });
   }
 
-  // Nginx HTTP (proxy)
-  try {
-    const r = await httpGetJson("http://127.0.0.1:8080/status-json.xsl");
-    const stats = r && r.json && r.json.icestats ? r.json.icestats : null;
-    const src = stats ? stats.source : null;
-    const hasSource = Array.isArray(src) ? (src.length > 0) : !!src;
+  const out = {
+    icecast: { ok: false, msg: "down", live: false, mount: iceUrl, listeners: null },
+    nginxHttp: { ok: false, msg: "down", live: false },
+    nginxHttps: { ok: false, msg: "down", live: false },
+  };
 
-    out.nginxHttp.ok = (r.status === 200);
-    out.nginxHttp.live = !!hasSource;
-    out.nginxHttp.msg = (r.status === 200) ? "200 via nginx" : `HTTP ${r.status}`;
-  } catch (e) {
-    out.nginxHttp.ok = false;
-    out.nginxHttp.live = false;
-    out.nginxHttp.msg = String(e);
+  // ---- Icecast ----
+  const iceUp = await isPortListening("127.0.0.1", icePort);
+  out.icecast.ok = !!iceUp;
+  if (!iceUp) {
+    out.icecast.msg = `down (port ${icePort})`;
+  } else {
+    const live = await rangeOk(iceUrl, 3000);
+    out.icecast.live = !!live;
+    out.icecast.msg = live ? "ON AIR" : "up (no stream / source?)";
+  }
+
+  // ---- Nginx HTTP (参考) ----
+  const httpUp = await isPortListening("127.0.0.1", httpPort);
+  out.nginxHttp.ok = !!httpUp;
+  if (!httpUp) {
+    out.nginxHttp.msg = `down (port ${httpPort})`;
+  } else {
+    const live = await rangeOk(httpUrl, 3000);
+    out.nginxHttp.live = !!live;
+    out.nginxHttp.msg = live ? "stream OK" : "up (stream NG)";
+  }
+
+  // ---- Nginx HTTPS (本命) ----
+  const httpsUp = await isPortListening("127.0.0.1", httpsPort);
+  out.nginxHttps.ok = !!httpsUp;
+  if (!httpsUp) {
+    out.nginxHttps.msg = `down (port ${httpsPort})`;
+  } else {
+    const live = await rangeOk(httpsUrl, 3000);
+    out.nginxHttps.live = !!live;
+    out.nginxHttps.msg = live ? "stream OK" : "up (stream NG)";
   }
 
   return out;
 });
+
+
 async function createWindow() {
   const win = new BrowserWindow({
     width: 900,
@@ -576,16 +599,6 @@ if (!cfgRes.ok) {
 const appConfig = cfgRes.config;
 console.log("Loaded config:", appConfig);
 CURRENT_CONFIG = appConfig;
-
-  // [TEST] Icecast status check once at boot (safe even if Icecast is down)
-  setTimeout(async () => {
-  try {
-    const r = await httpGetJson("http://127.0.0.1:8000/status-json.xsl");
-    console.log("[TEST icecast-status]", r.status, r.json?.icestats?.server_id);
-  } catch (e) {
-    console.log("[TEST icecast-status] failed", String(e));
-  }
-}, 500);
 
   const runtimeDir = getRuntimeDir();
   copyBundledBinariesIfNeeded(runtimeDir);
