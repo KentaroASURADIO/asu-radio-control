@@ -25,11 +25,32 @@
     "keytar": "^7.9.0",
     "mustache": "^4.2.0"
   },
-  "build": {
-    "appId": "com.asuradio.control",
-    "productName": "Asu Radio Control",
-    "directories": {
-      "output": "dist"
-    }
+"build": {
+  "appId": "com.asuradio.control",
+  "productName": "Asu Radio Control",
+  "directories": {
+    "output": "dist"
+  },
+  "files": [
+    "**/*",
+    "!dist/**",
+    "!runtime/**",
+    "!**/*.bak.*",
+    "!**/.DS_Store"
+  ],
+  "extraResources": [
+    { "from": "templates", "to": "templates" },
+    { "from": "runtime/cloudflared", "to": "runtime/cloudflared" }
+  ],
+  "mac": {
+    "target": ["dmg"],
+    "icon": "build/icon.icns"
+  },
+  "win": {
+    "target": [
+      { "target": "nsis", "arch": ["x64"] }
+    ],
+    "icon": "build/icon.ico"
   }
+}
 }
