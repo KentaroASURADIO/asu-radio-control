@@ -197,38 +197,88 @@ function startWatchdog(runtimeDir, iceConf, ngxConf) {
   if (wdTimer) return; // 二重起動防止
   console.log("[watchdog] start");
 
-  wdTimer = setInterval(async () => {
-    try {
+  let inTick = false;
+  let iceFail = 0;
+  let httpsFail = 0;
 
+  const FAIL_THRESHOLD = 2;      // 2回連続で失敗したら復旧動作
+  const COOLDOWN_MS = 10_000;    // 再起動後しばらく触らない
+
+  function headOk(url, timeoutMs = 900) {
+    return new Promise((resolve) => {
+      try {
+        const u = new URL(url);
+        const mod = u.protocol === "https:" ? require("https") : require("http");
+        const req = mod.request(
+          {
+            protocol: u.protocol,
+            hostname: u.hostname,
+            port: u.port,
+            path: u.pathname + u.search,
+            method: "HEAD",
+            timeout: timeoutMs,
+            rejectUnauthorized: false, // https://127.0.0.1 用
+          },
+          (res) => {
+            const code = res.statusCode || 0;
+            // Icecastは 200/206 が正常域、healthz は 200
+            res.resume();
+            resolve(code === 200 || code === 206 || code === 302);
+          }
+        );
+        req.on("timeout", () => { try { req.destroy(); } catch (_) {} resolve(false); });
+        req.on("error", () => resolve(false));
+        req.end();
+      } catch (_) {
+        resolve(false);
+      }
+    });
+  }
+
+  wdTimer = setInterval(async () => {
+    if (inTick) return;
+    inTick = true;
+
+    try {
       const ports =
         (CURRENT_CONFIG &&
           CURRENT_CONFIG.ports &&
           CURRENT_CONFIG.ports.preferred) || {};
 
-      const icePort   = ports.icecast   || 8000;
-      const httpPort  = ports.nginxHttp || 8080;
+      const icePort   = ports.icecast    || 8000;
       const httpsPort = ports.nginxHttps || 8443;
 
-      // --- Icecast check ---
-      const iceUp = await isPortListening("127.0.0.1", icePort);
-      if (!iceUp) {
-        console.log("[watchdog] icecast down -> start");
-        try { startIcecast(runtimeDir, iceConf); }
-        catch (e) { console.log("[watchdog] startIcecast failed", String(e)); }
+      // cooldown中は“観測だけ”して終わる
+      const now = Date.now();
+
+      // --- health check (HTTP) ---
+      const iceOk = await headOk(`http://127.0.0.1:${icePort}/asuradio`, 900);
+      iceFail = iceOk ? 0 : (iceFail + 1);
+
+      const httpsOk = await headOk(`https://127.0.0.1:${httpsPort}/healthz`, 900);
+      httpsFail = httpsOk ? 0 : (httpsFail + 1);
+
+      if (now < wdCooldownUntil) return;
+
+      // --- recovery ---
+      if (iceFail >= FAIL_THRESHOLD) {
+        console.log("[watchdog] icecast unhealthy -> restart");
+        try { startIcecast(runtimeDir, iceConf); } catch (e) { console.log("[watchdog] startIcecast failed", String(e)); }
+        wdCooldownUntil = Date.now() + COOLDOWN_MS;
+        iceFail = 0;
       }
 
-      // --- HTTPS check ---
-      const httpsUp = await isPortListening("127.0.0.1", httpsPort);
-      if (!httpsUp) {
-        console.log("[watchdog] nginx(https) down -> start");
-        try { startNginx(runtimeDir, ngxConf); }
-        catch (e) { console.log("[watchdog] startNginx failed", String(e)); }
+      if (httpsFail >= FAIL_THRESHOLD) {
+        console.log("[watchdog] nginx(https) unhealthy -> restart");
+        try { startNginx(runtimeDir, ngxConf); } catch (e) { console.log("[watchdog] startNginx failed", String(e)); }
+        wdCooldownUntil = Date.now() + COOLDOWN_MS;
+        httpsFail = 0;
       }
-
-      if (Date.now() < wdCooldownUntil) return;
 
     } catch (e) {
       console.log("[watchdog] loop error", String(e));
+    } finally {
+      inTick = false;
     }
   }, WD_INTERVAL_MS);
 }
