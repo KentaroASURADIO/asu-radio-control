@@ -18,6 +18,26 @@ function httpGetJson(url){
 }
 
 const { app, BrowserWindow, ipcMain } = require("electron");
+
+// ---- single instance (Electron native) ----
+const gotLock = app.requestSingleInstanceLock();
+console.log("[single-instance] gotLock=", gotLock, "pid=", process.pid);
+
+if (!gotLock) {
+  console.log("[single-instance] another instance is running -> exit pid=", process.pid);
+  app.quit();
+  process.exit(0);
+}
+
+app.on("second-instance", () => {
+  try {
+    if (globalThis.__MAIN_WIN__) {
+      const w = globalThis.__MAIN_WIN__;
+      if (w.isMinimized()) w.restore();
+      w.focus();
+    }
+  } catch (_) {}
+});
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
@@ -27,6 +47,8 @@ const Mustache = require("mustache");
 const { loadConfig, saveConfig, saveState, configPaths } = require("./config");
 const SERVICE = "AsuRadioControl";
 const ACCOUNT = "duckdns_token";
+
+let IS_PRIMARY_INSTANCE = false;
 
 let nginxProc = null;
 let icecastProc = null;
@@ -51,6 +73,53 @@ function isPortListening(host, port, timeoutMs = 300) {
 
     sock.connect(port, host);
   });
+}
+
+async function waitPortUp(host, port, tries = 60, intervalMs = 250) {
+  for (let i = 0; i < tries; i++) {
+    const ok = await isPortListening(host, port, 300);
+    if (ok) return true;
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  throw new Error(`port not up: ${host}:${port}`);
+}
+async function waitHttpOk(url, tries = 80, intervalMs = 250, timeoutMs = 1200) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const u = new URL(url);
+      const mod = (u.protocol === "https:") ? require("https") : require("http");
+
+      const ok = await new Promise((resolve) => {
+        const req = mod.request(
+          {
+            protocol: u.protocol,
+            hostname: u.hostname,
+            port: u.port,
+            path: u.pathname + (u.search || ""),
+            method: "GET",
+            rejectUnauthorized: false,
+          },
+          (res) => {
+            const code = res.statusCode || 0;
+            res.resume();
+            resolve(code >= 200 && code < 300);
+          }
+        );
+
+        req.on("error", () => resolve(false));
+        req.setTimeout(timeoutMs, () => {
+          try { req.destroy(); } catch (_) {}
+          resolve(false);
+        });
+        req.end();
+      });
+
+      if (ok) return true;
+    } catch (_) {}
+
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  throw new Error(`health not ok: ${url}`);
 }
 
 // --- watchdog (24h endurance) ---
@@ -274,6 +343,72 @@ function getRuntimeDir() {
   return base;
 }
 
+// ---- single instance lock (runtime/lock.json) ----
+function getLockPath() {
+  return path.join(getRuntimeDir(), "lock.json");
+}
+
+function pidAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (_) { return false; }
+}
+
+function acquireLockOrExit() {
+  const runtimeDir = getRuntimeDir();
+  try { fs.mkdirSync(runtimeDir, { recursive: true }); } catch (_) {}
+
+  const lockPath = getLockPath();
+  const me = { pid: process.pid, startedAt: Date.now() };
+
+  // 既存ロックがあればチェック
+  if (fs.existsSync(lockPath)) {
+    try {
+      const old = JSON.parse(fs.readFileSync(lockPath, "utf-8"));
+      const oldPid = old && old.pid ? Number(old.pid) : 0;
+      if (oldPid && pidAlive(oldPid)) {
+        console.error("[LOCK] already running pid=", oldPid);
+        app.quit();
+        return false;
+      }
+      // stale lock
+      fs.unlinkSync(lockPath);
+    } catch (_) {
+      try { fs.unlinkSync(lockPath); } catch (_) {}
+    }
+  }
+
+  // 原子的に作る（wx）
+  try {
+    const fd = fs.openSync(lockPath, "wx");
+    fs.writeFileSync(fd, JSON.stringify(me, null, 2));
+    fs.closeSync(fd);
+    IS_PRIMARY_INSTANCE = true;    
+    return true;
+  } catch (e) {
+    console.error("[LOCK] failed:", e && e.message ? e.message : String(e));
+    app.quit();
+    return false;
+  }
+}
+
+function releaseLock() {
+  try {
+    const p = getLockPath();
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+  } catch (_) {}
+}
+
+function copyDirRecursiveIfMissing(src, dst) {
+  ensureDir(dst);
+  for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, ent.name);
+    const d = path.join(dst, ent.name);
+    if (ent.isDirectory()) {
+      copyDirRecursiveIfMissing(s, d);
+    } else {
+      if (!fs.existsSync(d)) fs.copyFileSync(s, d);
+    }
+  }
+}
 function copyBundledBinariesIfNeeded(runtimeDir) {
   // bundled 実体は resources/bundled にある想定（開発中は ./bundled）
   const bundledNginx = resPath("bundled", "nginx", "nginx");
@@ -290,6 +425,14 @@ function copyBundledBinariesIfNeeded(runtimeDir) {
     fs.copyFileSync(bundledIce, outIce);
     fs.chmodSync(outIce, 0o755);
   }
+
+  // --- icecast web/admin assets (status-json.xsl など) ---
+  const srcWeb = resPath("templates", "icecast", "web");
+  const srcAdmin = resPath("templates", "icecast", "admin");
+  const dstWeb = path.join(runtimeDir, "web");
+  const dstAdmin = path.join(runtimeDir, "admin");
+  copyDirRecursiveIfMissing(srcWeb, dstWeb);
+  copyDirRecursiveIfMissing(srcAdmin, dstAdmin);
 }
 
 function renderConfigsIfNeeded(runtimeDir) {
@@ -552,14 +695,15 @@ ipcMain.handle("asu:get-status", async () => {
 
 async function createWindow() {
   const win = new BrowserWindow({
-    width: 900,
+  width: 900,
     height: 740,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
     },
   });
 
-  
+globalThis.__MAIN_WIN__ = win;  
+
   // --- renderer console -> terminal ---
   win.webContents.on("console-message", (_e, level, message, line, sourceId) => {
     console.log(`[renderer] L${level} ${message} (${sourceId}:${line})`);
@@ -568,13 +712,14 @@ await win.loadFile("index.html");
 }
 
 // -------- 起動フロー --------
-app.whenReady().then(() => {
-  try { tunnelManager.start(); } catch (e) { console.log("[tunnel] start error", String(e)); }
+app.whenReady().then(async() => {
+  if (!acquireLockOrExit()) return;
 const userDataDir = app.getPath("userData");
 const cfgRes = loadConfig(userDataDir);
 
 if (!cfgRes.ok) {
   console.error(cfgRes.error);
+  releaseLock();
   app.quit();
   return;
 }
@@ -593,53 +738,60 @@ CURRENT_CONFIG = appConfig;
   } catch (e) {
     console.error("[nginx] ensure https failed", String(e));
   }
+
 // 起動（最小構成）※二重起動防止つき
-(async () => {
-  const icePort =
-    (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.icecast) || 8000;
-  const httpPort =
-    (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.nginxHttp) || 8080;
-  const httpsPort =
-    (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.nginxHttps) || 8443;
+const icePort =
+  (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.icecast) || 8000;
+const httpPort =
+  (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.nginxHttp) || 8080;
+const httpsPort =
+  (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.nginxHttps) || 8443;
 
-  const iceUp = await isPortListening("127.0.0.1", icePort);
-  const httpUp = await isPortListening("127.0.0.1", httpPort);
-  const httpsUp = await isPortListening("127.0.0.1", httpsPort);
+const iceUp = await isPortListening("127.0.0.1", icePort);
+const httpUp = await isPortListening("127.0.0.1", httpPort);
+const httpsUp = await isPortListening("127.0.0.1", httpsPort);
 
-  if (!iceUp) {
-    console.log("[boot] icecast not listening -> start");
-    startIcecast(runtimeDir, iceConf);
-  } else {
-    console.log("[boot] icecast already listening -> skip");
-  }
+if (!iceUp) {
+  console.log("[boot] icecast not listening -> start");
+  startIcecast(runtimeDir, iceConf);
+} else {
+  console.log("[boot] icecast already listening -> skip");
+}
 
-  if (!httpUp || !httpsUp) {
-    console.log("[boot] nginx not listening -> start", { httpUp, httpsUp });
-    startNginx(runtimeDir, ngxConf);
-  } else {
-    console.log("[boot] nginx already listening -> skip");
-  }
+if (!httpUp || !httpsUp) {
+  console.log("[boot] nginx not listening -> start", { httpUp, httpsUp });
+  startNginx(runtimeDir, ngxConf);
+} else {
+  console.log("[boot] nginx already listening -> skip");
+}
 
-  startWatchdog(runtimeDir, iceConf, ngxConf);
-})();
-createWindow();
+// ---- boot wait (healthz): nginx https /healthz が 200 になるまで待つ ----
+try {
+  await waitHttpOk(`https://127.0.0.1:${httpsPort}/healthz`, 80, 250, 1200); // 最大20秒
+  console.log("[boot] healthz ok");
+} catch (e) {
+  console.error("[boot] healthz not ok", String(e));
+}
+
+startWatchdog(runtimeDir, iceConf, ngxConf);
+
+// Tunnelは最後
+try { tunnelManager.start(); } catch (e) { console.log("[tunnel] start error", String(e)); }
+
+await createWindow();
 });
 
 // 終了時に止める
-app.on("before-quit", () => stopAll());
-app.on("window-all-closed", () => {
-  stopAll();
-  app.quit(); // ★macでも必ず終了（停止防止・盗聴防止）
+app.on("before-quit", () => {
+  if (IS_PRIMARY_INSTANCE) stopAll();
+  releaseLock();
 });
 
-
 app.on("window-all-closed", () => {
-  // macは常駐文化あるが、今回は終了に合わせて止める
-  stopAll();
-  if (process.platform !== "darwin") app.quit();
+  if (IS_PRIMARY_INSTANCE) stopAll();
+  releaseLock();
+  app.quit();
 });
-
-
 
 
 // ===== Config IPC (public.baseUrl 保存など) =====
