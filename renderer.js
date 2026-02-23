@@ -8,6 +8,13 @@ function setBadge(id, kind, text){
 
 function okOf(x){ return !!(x && x.ok); }
 
+// iPhone 1台 = 2接続 が安定している前提で「端末数」を推定する
+function estimateDevicesFromConnections(connections){
+  const n = Number(connections || 0);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.ceil(n / 2);
+}
+
 async function refresh(){
   try{
     const urls = await window.asu.getUrls();
@@ -182,12 +189,24 @@ btnUrl.addEventListener("click", async()=>{
 
 }
 
-window.addEventListener("DOMContentLoaded", async()=>{
-  wire();
-  await refresh();
-  setInterval(refresh, 2000);
-});
+window.addEventListener("DOMContentLoaded", async () => {
+  // 二重初期化ガード（renderer再ロードや再注入でも増殖させない）
+  if (window.__asuBooted) return;
+  window.__asuBooted = true;
 
+  wire();
+
+  // refresh多重実行ガード（重い/遅いと積み残しが起きる）
+  let inFlight = false;
+  const tick = async () => {
+    if (inFlight) return;
+    inFlight = true;
+    try { await refresh(); } finally { inFlight = false; }
+  };
+
+  await tick();
+  window.__asuRefreshTimer = setInterval(tick, 2000);
+});
 
 // ===== Flow troubleshooting (BUTT → Icecast → Nginx → Listener) =====
 function setNode(id, kind){
@@ -361,11 +380,16 @@ function flashButton(btn, okText, ngText){
 function updateBroadcastBanner(st){
   const el = document.getElementById("broadcastBanner");
   if(!el) return;
+
   // listeners（Icecastの現在接続数）
   const lEl = document.getElementById("broadcastListeners");
-  if(lEl){
-    const n = Number(st?.icecast?.listeners ?? 0);
-    lEl.textContent = "👂 " + (isFinite(n) ? n : 0);
+  if (lEl){
+    const raw = Number(st?.icecast?.listeners ?? 0);
+    const n = (Number.isFinite(raw) && raw > 0) ? raw : 0;
+    const e = estimateDevicesFromConnections(n);
+
+    // バナーは「人間向け」に推定を優先しつつ、接続数も併記
+    lEl.textContent = "👂 推定 " + e + "（接続 " + n + "）";
   }
 
 
@@ -406,15 +430,18 @@ function isMountLive(stats, mount){
   return src.some(s => s.listenurl && s.listenurl.includes(mount));
 }
 
-
 function updateListeners(st){
   const numEl = document.getElementById("listenerNumber");
   if(!numEl) return;
 
-  const n = (st && st.icecast && typeof st.icecast.listeners === "number") ? st.icecast.listeners : 0;
-  numEl.textContent = String(n);
+  const raw = (st && st.icecast && typeof st.icecast.listeners === "number") ? st.icecast.listeners : 0;
+  const n = (Number.isFinite(raw) && raw > 0) ? raw : 0;
 
-  // 旧UI互換（残ってたら一応更新）
+  // 大：推定リスナー（端末推定）
+  const e = estimateDevicesFromConnections(n);
+  numEl.textContent = String(e);
+
+  // 小：接続数（監視値：Icecast listeners）を併記
   const legacy = document.getElementById("listenerCount");
   if(legacy) legacy.textContent = String(n);
 }
@@ -435,45 +462,27 @@ function updateListeners(st){
       else bar.classList.add("warn");
     }catch(e){}
   }
-  // UI更新タイミングに依存せず追従させる
-  setInterval(syncTopBar, 500);
-})();
 
-;(() => {
-  // --- TopBar probe (safe) ---
-  function cls(el){ return el ? (el.className || "") : ""; }
-  setInterval(() => {
-    try {
-      const bar   = document.getElementById("topBar");
-      const txt   = document.getElementById("topBarText");
-      const onTxt = document.getElementById("onAirText");
-      const badge = document.getElementById("onAirBadge");
-      console.log("[DBG topbar]", {
-        bar: !!bar, txt: !!txt, onTxt: !!onTxt, badge: !!badge,
-        onText: onTxt ? (onTxt.textContent || "").trim() : null,
-        badgeClass: cls(badge),
-        topText: txt ? (txt.textContent || "").trim() : null,
-        topClass: cls(bar)
-      });
-    } catch (e) {
-      console.log("[DBG topbar] error", String(e));
-    }
-  }, 1000);
+  // UI更新タイミングに依存せず追従させる（多重防止）
+  if (!window.__asuTopBarTimer) {
+    window.__asuTopBarTimer = setInterval(syncTopBar, 500);
+  }
 })();
 
 /* ==== ON AIR バナー色連動 ==== */
-setInterval(() => {
-  try {
-    const banner = document.getElementById("onAirBanner");
-    if(!banner || !window.lastStatus) return;
+if (!window.__asuBannerTimer) {
+  window.__asuBannerTimer = setInterval(() => {
+    try {
+      const banner = document.getElementById("onAirBanner");
+      if(!banner || !window.lastStatus) return;
 
-    if(window.lastStatus.icecast?.live){
-      banner.classList.remove("offair");
-      banner.classList.add("onair");
-    }else{
-      banner.classList.remove("onair");
-      banner.classList.add("offair");
-    }
-  } catch(e){}
-}, 1000);
-
+      if(window.lastStatus.icecast?.live){
+        banner.classList.remove("offair");
+        banner.classList.add("onair");
+      }else{
+        banner.classList.remove("onair");
+        banner.classList.add("offair");
+      }
+    } catch(e){}
+  }, 1000);
+}
