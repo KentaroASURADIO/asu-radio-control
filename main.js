@@ -1,7 +1,8 @@
-		const tunnelManager = require("./tunnel_manager");
+const tunnelManager = require("./tunnel_manager");
 let CURRENT_CONFIG = null;
 
 const http = require("http");
+
 function httpGetJson(url){
   return new Promise((resolve,reject)=>{
     const req=http.get(url,(res)=>{
@@ -15,6 +16,21 @@ function httpGetJson(url){
     });
     req.on("error",reject);
   });
+}
+
+// ---- arc helpers ----
+function arcPick(line, key){
+  const s = String(line || "");
+  const re = new RegExp("\\b" + key + '="([^"]*)"');
+  const m = s.match(re);
+  return m ? m[1] : "";
+}
+
+function arcIsoMs(line){
+  const s = String(line || "");
+  const iso = s.split(" ")[0];
+  const t = new Date(iso).getTime();
+  return Number.isFinite(t) ? t : 0;
 }
 
 const { app, BrowserWindow, ipcMain } = require("electron");
@@ -120,6 +136,158 @@ async function waitHttpOk(url, tries = 80, intervalMs = 250, timeoutMs = 1200) {
     await new Promise((r) => setTimeout(r, intervalMs));
   }
   throw new Error(`health not ok: ${url}`);
+}
+
+// ===== Total Access (Nginx access_log based; persistent; daily finalize at 00:00) =====
+function totalAccessStatePath(){
+  const runtimeDir = getRuntimeDir();
+  return path.join(runtimeDir, "metrics", "total_access.json");
+}
+
+function readTotalAccessState(){
+  try{
+    const p = totalAccessStatePath();
+    if(!fs.existsSync(p)){
+return { total:0, pending:0, lastByte:0, dailyDate:"", lastSeen:{} };
+    }
+    const j = JSON.parse(fs.readFileSync(p, "utf-8"));
+return Object.assign({ total:0, pending:0, lastByte:0, dailyTotal:0, dailyDate:"" }, j || {});
+  }catch(_){
+return { total:0, pending:0, lastByte:0, dailyDate:"", lastSeen:{} };
+  }
+}
+
+function writeTotalAccessState(st){
+  try{
+    const p = totalAccessStatePath();
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, JSON.stringify(st, null, 2), "utf-8");
+  }catch(_){}
+}
+
+function ymdLocal(d=new Date()){
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth()+1).padStart(2,"0");
+  const dd = String(d.getDate()).padStart(2,"0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+// ★今回確定：runtime/logs/access.log
+function nginxAccessLogPath(){
+  const runtimeDir = getRuntimeDir();
+  return path.join(runtimeDir, "nginx", "logs", "stream_access.log");
+}
+
+function arcPick(line, key){
+  const s = String(line || "");
+  const re = new RegExp("\\b" + key + '="([^"]*)"');
+  const m = s.match(re);
+  return m ? m[1] : "";
+}
+
+function arcIsoMs(line){
+  const s = String(line || "");
+  const iso = s.split(" ")[0]; // 2026-...+09:00
+  const t = new Date(iso).getTime();
+  return Number.isFinite(t) ? t : 0;
+}
+
+// access.log を前回読了位置から増分だけ読み、/asuradio 成功(200/206)の行数を数える
+function scanAsuradioAccessIncrement(){
+  const p = nginxAccessLogPath();
+  if(!fs.existsSync(p)) return 0;
+
+  const st = readTotalAccessState();
+  const size = fs.statSync(p).size;
+
+  // log truncate/rotate 対策
+  let start = Number(st.lastByte || 0);
+  if(!Number.isFinite(start) || start < 0) start = 0;
+  if(size < start) start = 0;
+  if(size === start) return 0;
+
+  const fd = fs.openSync(p, "r");
+  try{
+    const buf = Buffer.alloc(size - start);
+    fs.readSync(fd, buf, 0, buf.length, start);
+    const txt = buf.toString("utf8");
+
+let inc = 0;
+const lines = txt.split("\n");
+
+// 30秒丸め（同一端末の連打＆iPhone2本吸収）
+const WINDOW_MS = 30_000;
+
+// stateに lastSeen を持たせる（永続化される前提）
+if(!st.lastSeen || typeof st.lastSeen !== "object") st.lastSeen = {};
+
+for(const line of lines){
+
+  // arc_stream形式: st=200 req="GET /asuradio HTTP/1.1"
+  if(!line.includes('req="GET /asuradio ')) continue;
+  if(!(line.includes(' st=200 ') || line.includes(' st=206 '))) continue;
+
+  const cfip = arcPick(line, "cfip"); // 実クライアントIP（あなたのログで取れてる）
+  const ua   = arcPick(line, "ua");
+  const key  = String(cfip || "-") + "|" + String(ua || "-");
+
+  const tms  = arcIsoMs(line) || Date.now();
+
+  const prev = Number(st.lastSeen[key] || 0);
+  if(prev > 0 && (tms - prev) < WINDOW_MS) continue;
+
+  st.lastSeen[key] = tms;
+  inc++;
+}
+
+    // 読了位置更新（巨大ログ再走査を防ぐ）
+    st.lastByte = size;
+    writeTotalAccessState(st);
+
+    return inc;
+  } finally {
+    try{ fs.closeSync(fd); }catch(_){}
+  }
+}
+
+// 日中：pending に貯める（UIは dailyTotal だけを見る）
+function bumpPendingTotalAccess(){
+  const inc = scanAsuradioAccessIncrement();
+  if(!inc) return;
+
+  const st = readTotalAccessState();
+  st.pending = Number(st.pending || 0) + Number(inc || 0);
+  writeTotalAccessState(st);
+}
+
+// 00:00：pending を total に確定反映（1日1回だけ）
+function finalizeDailyTotalAccess(){
+  // 直前の増分も拾う
+  bumpPendingTotalAccess();
+
+  const st = readTotalAccessState();
+  const today = ymdLocal(new Date());
+
+  // すでに今日の確定が済んでいれば何もしない
+  if (st.dailyDate === today) return;
+
+  st.total = Number(st.total || 0) + Number(st.pending || 0);
+  st.pending = 0;
+  st.dailyDate = today;
+  writeTotalAccessState(st);
+}
+
+function scheduleDailyTotalAccessUpdate(){
+  const now = new Date();
+  const next = new Date(now);
+  // 次の 00:00（=今日の24:00）
+  next.setHours(24,0,0,0);
+  const ms = next.getTime() - now.getTime();
+
+  setTimeout(()=>{
+    try{ finalizeDailyTotalAccess(); }catch(_){}
+    scheduleDailyTotalAccessUpdate();
+  }, ms);
 }
 
 // --- watchdog (24h endurance) ---
@@ -252,7 +420,7 @@ function startWatchdog(runtimeDir, iceConf, ngxConf) {
       const now = Date.now();
 
       // --- health check (HTTP) ---
-      const iceOk = await headOk(`http://127.0.0.1:${icePort}/asuradio`, 900);
+      const iceOk = await headOk(`http://127.0.0.1:${icePort}/status-json.xsl`, 900);      
       iceFail = iceOk ? 0 : (iceFail + 1);
 
       const httpsOk = await headOk(`https://127.0.0.1:${httpsPort}/healthz`, 900);
@@ -631,6 +799,34 @@ ipcMain.handle("asu:get-urls", async () => {
   };
 });
 
+ipcMain.handle("asu:copy-text", async (_e, t) => {
+  try {
+    const { clipboard } = require("electron");
+    clipboard.writeText(String(t ?? ""));
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message ? e.message : e) };
+  }
+});
+
+ipcMain.handle("asu:get-lan-ip", async () => {
+  try {
+    const os = require("os");
+    const nets = os.networkInterfaces();
+    const pick = [];
+    for (const name of Object.keys(nets)) {
+      for (const net of (nets[name] || [])) {
+        if (!net || net.family !== "IPv4" || net.internal) continue;
+        const ip = String(net.address || "");
+        if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(ip)) pick.push(ip);
+      }
+    }
+    return pick[0] || "";
+  } catch (_) {
+    return "";
+  }
+});
+
 ipcMain.handle("asu:open-external", async (_evt, url) => {
   try {
     await shell.openExternal(String(url));
@@ -663,39 +859,50 @@ ipcMain.handle("asu:get-status", async () => {
   const httpUrl = `http://127.0.0.1:${httpPort}/asuradio`;
   const httpsUrl = `https://127.0.0.1:${httpsPort}/asuradio`;
 
-  // 1byteだけ取れれば「音源到達OK」とみなす（製品思想：落ちない配信）
-  async function rangeOk(url, timeoutMs = 3000) {
+  // ===== status-json から ON AIR / listeners を取る（/asuradio は叩かない）=====
+  async function getIceStatsSafe() {
+    try {
+      const r = await httpGetText(`http://127.0.0.1:${icePort}/status-json.xsl`, 1000);
+      if (r.status !== 200) return null;
+      const t = String(r.text || "").trim();
+      return JSON.parse(t);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ===== nginx /healthz を HEAD で軽量チェック（接続は必ず閉じる）=====
+  async function headOkClose(url, timeoutMs = 900) {
     return new Promise((resolve) => {
+      let done = false;
+      const finish = (v) => { if (!done) { done = true; resolve(v); } };
+
       try {
         const u = new URL(url);
         const mod = u.protocol === "https:" ? require("https") : require("http");
 
-        const req = mod.request(
-          {
-            protocol: u.protocol,
-            hostname: u.hostname,
-            port: u.port,
-            path: u.pathname + u.search,
-            method: "GET",
-            headers: { Range: "bytes=0-0" },
-            timeout: timeoutMs,
-            rejectUnauthorized: false, // https://127.0.0.1 用
-          },
-          (res) => {
-            const ok = (res.statusCode === 200 || res.statusCode === 206);
-            // すぐ閉じる（耐久のため）
-            res.resume();
-            res.on("end", () => resolve(ok));
-            // endが来ないケースもあるので保険
-            setTimeout(() => resolve(ok), 100);
-          }
-        );
+        const req = mod.request({
+          protocol: u.protocol,
+          hostname: u.hostname,
+          port: u.port,
+          path: u.pathname + u.search,
+          method: "HEAD",
+          agent: false,
+          headers: { Connection: "close" },
+          timeout: timeoutMs,
+          rejectUnauthorized: false,
+        }, (res) => {
+          // 念のため即クローズ方向へ
+          try { res.resume(); } catch (_) {}
+          try { res.destroy(); } catch (_) {}
+          finish(res.statusCode === 200);
+        });
 
-        req.on("timeout", () => { try { req.destroy(); } catch (_) {} resolve(false); });
-        req.on("error", () => resolve(false));
+        req.on("timeout", () => { try { req.destroy(); } catch (_) {} finish(false); });
+        req.on("error", () => finish(false));
         req.end();
       } catch (_) {
-        resolve(false);
+        finish(false);
       }
     });
   }
@@ -706,39 +913,114 @@ ipcMain.handle("asu:get-status", async () => {
     nginxHttps: { ok: false, msg: "down", live: false },
   };
 
-  // ---- Icecast ----
-  const iceUp = await isPortListening("127.0.0.1", icePort);
-  out.icecast.ok = !!iceUp;
-  if (!iceUp) {
-    out.icecast.msg = `down (port ${icePort})`;
-  } else {
-    const live = await rangeOk(iceUrl, 3000);
-    out.icecast.live = !!live;
-    out.icecast.msg = live ? "ON AIR" : "up (no stream / source?)";
+// ---- Icecast ----
+const iceUp = await isPortListening("127.0.0.1", icePort);
+out.icecast.ok = !!iceUp;
+
+if (!iceUp) {
+  out.icecast.msg = `down (port ${icePort})`;
+  out.icecast.live = false;
+  out.icecast.listeners = 0;
+} else {
+  // /asuradio は叩かない。status-json.xsl だけ見る。
+  let j = null;
+
+  try {
+    const http = require("http");
+
+    const statusJson = await new Promise((resolve) => {
+      const req = http.get(
+        `http://127.0.0.1:${icePort}/status-json.xsl`,
+        {
+          timeout: 800,
+          headers: { Connection: "close" },
+          agent: false,
+        },
+        (res) => {
+          let body = "";
+          res.setEncoding("utf8");
+          res.on("data", (c) => (body += c));
+          res.on("end", () => resolve({ status: res.statusCode, text: body }));
+        }
+      );
+      req.on("error", () => resolve(null));
+      req.on("timeout", () => {
+        try { req.destroy(); } catch (_) {}
+        resolve(null);
+      });
+    });
+
+    if (statusJson && statusJson.status === 200) {
+      j = JSON.parse(statusJson.text);
+    }
+  } catch (_) {
+    j = null;
   }
 
-  // ---- Nginx HTTP (参考) ----
+  const src = j?.icestats?.source ?? null;
+
+  // sourceが配列/単体どっちでも「存在」してればON AIR
+  const hasSource = Array.isArray(src) ? src.length > 0 : !!src;
+
+  out.icecast.live = !!hasSource;
+  out.icecast.msg = hasSource ? "ON AIR" : "up (no source)";
+
+  // listeners（/asuradio を優先して拾う。無ければ 0）
+  let listeners = 0;
+  try {
+    const pick = Array.isArray(src)
+      ? (src.find(s =>
+          s && (
+            String(s.listenurl || "").includes("/asuradio") ||
+            String(s.mount || "").includes("/asuradio")
+          )
+        ) || src[0])
+      : src;
+
+    if (pick && typeof pick.listeners === "number") listeners = pick.listeners;
+    else if (typeof j?.icestats?.listeners === "number") listeners = j.icestats.listeners;
+  } catch (_) {}
+
+  out.icecast.listeners = listeners;
+ }
+
+  // ---- Nginx HTTP ----
   const httpUp = await isPortListening("127.0.0.1", httpPort);
   out.nginxHttp.ok = !!httpUp;
   if (!httpUp) {
     out.nginxHttp.msg = `down (port ${httpPort})`;
+    out.nginxHttp.live = false;
   } else {
-    const live = await rangeOk(httpUrl, 3000);
-    out.nginxHttp.live = !!live;
-    out.nginxHttp.msg = live ? "stream OK" : "up (stream NG)";
+    const ok = await headOkClose(`http://127.0.0.1:${httpPort}/healthz`, 900);
+    out.nginxHttp.live = !!ok;
+    out.nginxHttp.msg = ok ? "200 /healthz" : "up (healthz failed)";
   }
 
-  // ---- Nginx HTTPS (本命) ----
+  // ---- Nginx HTTPS ----
   const httpsUp = await isPortListening("127.0.0.1", httpsPort);
   out.nginxHttps.ok = !!httpsUp;
   if (!httpsUp) {
     out.nginxHttps.msg = `down (port ${httpsPort})`;
+    out.nginxHttps.live = false;
   } else {
-    const live = await rangeOk(httpsUrl, 3000);
-    out.nginxHttps.live = !!live;
-    out.nginxHttps.msg = live ? "stream OK" : "up (stream NG)";
+    const ok = await headOkClose(`https://127.0.0.1:${httpsPort}/healthz`, 900);
+    out.nginxHttps.live = !!ok;
+    out.nginxHttps.msg = ok ? "200 /healthz" : "up (healthz failed)";
   }
+  // ---- Total Access (daily snapshot) ----
+  try{
+    // 日中は増分を pending に貯めるだけ（表示は日次確定値）
+    bumpPendingTotalAccess();
 
+    const ta = readTotalAccessState();
+out.totalAccess = {
+  total: Number(ta.total || 0),
+  dailyDate: String(ta.dailyDate || "")
+};    
+
+  }catch(_){
+out.totalAccess = { total: 0, dailyDate: "" };    
+  }
   return out;
 });
 
@@ -764,6 +1046,17 @@ await win.loadFile("index.html");
 // -------- 起動フロー --------
 app.whenReady().then(async() => {
   if (!acquireLockOrExit()) return;
+  // Total Access: 起動時キャッチアップ + 00:00更新スケジュール
+  try{
+    const st = readTotalAccessState();
+    const today = ymdLocal(new Date());
+    if (st.dailyDate !== today){
+      // 今日の確定値が無ければ起動時に追いつく
+      finalizeDailyTotalAccess();
+    }
+  }catch(_){}
+
+  scheduleDailyTotalAccessUpdate();
 const userDataDir = app.getPath("userData");
 const cfgRes = loadConfig(userDataDir);
 

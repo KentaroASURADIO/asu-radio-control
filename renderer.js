@@ -27,6 +27,11 @@ setText("urlHttp", urls.http);
 
     console.log('[DBG getStatus]', JSON.stringify(st));
 
+    // Total Access (daily snapshot)
+    setText("totalAccessDaily", st?.totalAccess?.total ?? 0);
+    const d = st?.totalAccess?.dailyDate ?? "";
+    setText("totalAccessDate", d ? `更新: ${d} 24:00` : "更新: -");
+
     // public.baseUrl を入力欄に反映（APIが無ければlocalStorageから）
     try{
       const inputPublic = document.getElementById("publicBaseUrl");
@@ -114,8 +119,44 @@ setText("urlHttp", urls.http);
 }
 
 function wire(){
-  el("btnOpenHttp").addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).http; await window.asu.openExternal(u); });
-  el("btnOpenHttps").addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).https; await window.asu.openExternal(u); });
+
+  // 初回セットアップ入力欄へ既存configを反映（空欄ならlocalStorageも見る）
+  (async () => {
+    try {
+      if (!(window.asu && window.asu.getConfig)) return;
+      const cfg = await window.asu.getConfig();
+
+      const base = (cfg && cfg.public && cfg.public.baseUrl) ? String(cfg.public.baseUrl).trim() : "";
+      const slug = (cfg && cfg.public && cfg.public.slug) ? String(cfg.public.slug).trim() : "";
+      const name = (cfg && cfg.station && cfg.station.name) ? String(cfg.station.name).trim() : "";
+
+      const elBase = document.getElementById("publicBaseUrl");
+      if (elBase && !String(elBase.value || "").trim()) {
+        const v = base || (localStorage.getItem("asu.publicBaseUrl") || "").trim();
+        if (v) elBase.value = v;
+      }
+
+      const elSlug = document.getElementById("publicSlug");
+      if (elSlug && !String(elSlug.value || "").trim()) {
+        const v = slug || (localStorage.getItem("asu.publicSlug") || "").trim();
+        if (v) elSlug.value = v;
+      }
+
+      const elName = document.getElementById("stationName");
+      if (elName && !String(elName.value || "").trim()) {
+        const v = name || (localStorage.getItem("asu.stationName") || "").trim();
+        if (v) elName.value = v;
+      }
+    } catch (_) {
+      // ignore
+    }
+  })();
+
+  const bOpenHttp = el("btnOpenHttp");
+  if (bOpenHttp) bOpenHttp.addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).http; await window.asu.openExternal(u); });
+
+  const bOpenHttps = el("btnOpenHttps");
+  if (bOpenHttps) bOpenHttps.addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).https; await window.asu.openExternal(u); });
   el("btnRefresh").addEventListener("click", refresh);
   el("btnQuit").addEventListener("click", async()=>{ await window.asu.quit(); });
 
@@ -148,16 +189,49 @@ function wire(){
   }
 
   // 配信用URLをコピー（/asuradio）
-  const btnUrl = el("btnCopyStreamUrl");
-  if (btnUrl){
-btnUrl.addEventListener("click", async()=>{
-  const stationId = getStationId();
-  const shareUrl = `https://asuradiocontrol.live/u/${stationId}/listen`;
-  const ok = await copyText(shareUrl);
-  btnUrl.textContent = ok ? "URLコピーOK" : "コピー失敗";
-  setTimeout(()=> btnUrl.textContent="配信用URLをコピー", 1200);
-});
-  }
+// 配信用URLをコピー（/asuradio）
+const btnUrl = el("btnCopyStreamUrl");
+if (btnUrl) {
+  btnUrl.addEventListener("click", async () => {
+    const stationId = getStationId();
+
+    let cfg = {};
+    try {
+      if (window.asu && window.asu.getConfig) cfg = await window.asu.getConfig();
+    } catch (_) {
+      cfg = {};
+    }
+
+const baseUrl = String(
+  (cfg.public && cfg.public.baseUrl) ||
+  localStorage.getItem("asu.publicBaseUrl") ||
+  ""
+).trim().replace(/\/+$/, "");
+
+    let slug = String(
+      (cfg.public && cfg.public.slug) ||
+      localStorage.getItem("asu.publicSlug") ||
+      stationId
+    ).trim();
+
+    // slugサニタイズ（URLに安全な形へ）
+    slug = slug
+      .toLowerCase()
+      .replace(/\s+/g, "-")
+      .replace(/[^a-z0-9._-]/g, "")      // 許可: a-z 0-9 . _ -
+      .replace(/-+/g, "-")
+      .replace(/^-+|-+$/g, "");
+
+    if (!slug) slug = String(stationId);
+
+    const shareUrl = `${baseUrl}/s/${slug}/listen`;
+
+    const ok = await copyText(shareUrl);
+    btnUrl.textContent = ok ? "URLコピーOK" : "コピー失敗";
+    setTimeout(() => (btnUrl.textContent = "配信用URLをコピー"), 1200);
+  });
+}
+
 
 
   // 本番URL（public.baseUrl）保存
@@ -184,6 +258,168 @@ btnUrl.addEventListener("click", async()=>{
         btnSavePublic.textContent = "保存しました！（暫定）";
       }
       setTimeout(()=> btnSavePublic.textContent="本番URLを保存", 1200);
+    });
+  }
+
+// 局名・slug 保存
+const inputStationName = document.getElementById("stationName");
+const inputSlug = document.getElementById("publicSlug");
+const btnSaveSetup = document.getElementById("btnSaveSetup");
+
+if (btnSaveSetup && inputStationName && inputSlug) {
+  btnSaveSetup.addEventListener("click", async () => {
+    const stationName = String(inputStationName.value || "").trim();
+    let slug = String(inputSlug.value || "").trim();
+
+    // slug サニタイズ
+    slug = slug
+      .toLowerCase()
+      .replace(/\s+/g, "-")
+      .replace(/[^a-z0-9._-]/g, "")
+      .replace(/-+/g, "-")
+      .replace(/^-+|-+$/g, "");
+
+    try {
+      if (window.asu && window.asu.getConfig && window.asu.saveConfig) {
+        const cfg = await window.asu.getConfig();
+
+        cfg.station = cfg.station || {};
+        cfg.station.name = stationName;
+
+        cfg.public = cfg.public || {};
+        cfg.public.slug = slug;
+
+        const r = await window.asu.saveConfig(cfg);
+        btnSaveSetup.textContent = (r && r.ok) ? "保存しました！" : "保存失敗";
+      } else {
+        localStorage.setItem("asu.stationName", stationName);
+        localStorage.setItem("asu.publicSlug", slug);
+        btnSaveSetup.textContent = "保存しました！（暫定）";
+      }
+    } catch (e) {
+      console.error(e);
+      btnSaveSetup.textContent = "保存エラー";
+    }
+
+    setTimeout(() => btnSaveSetup.textContent = "設定を保存", 1200);
+  });
+}
+
+  // 3種コピー：公開URL / LAN内URL / 公開埋め込みコード
+  const btnCopyPublicListen = document.getElementById("btnCopyPublicListen");
+  const btnCopyLanListen = document.getElementById("btnCopyLanListen");
+  const btnCopyPublicEmbed = document.getElementById("btnCopyPublicEmbed");
+
+  async function getSlugSafe() {
+    const stationId = getStationId();
+    let cfg = {};
+    try { if (window.asu && window.asu.getConfig) cfg = await window.asu.getConfig(); } catch (_) {}
+
+    let slug = String(
+      (cfg.public && cfg.public.slug) ||
+      (localStorage.getItem("asu.publicSlug") || "") ||
+      stationId
+    ).trim();
+
+    slug = slug
+      .toLowerCase()
+      .replace(/\s+/g, "-")
+      .replace(/[^a-z0-9._-]/g, "")
+      .replace(/-+/g, "-")
+      .replace(/^-+|-+$/g, "");
+
+    if (!slug) slug = String(stationId);
+    return slug;
+  }
+
+  async function getPublicBaseUrl() {
+    // 1) config
+    let cfg = {};
+    try { if (window.asu && window.asu.getConfig) cfg = await window.asu.getConfig(); } catch (_) {}
+
+    let baseUrl = String(
+      (cfg.public && cfg.public.baseUrl) ||
+      (localStorage.getItem("asu.publicBaseUrl") || "") ||
+      ""
+    ).trim().replace(/\/+$/, "");
+    if (baseUrl) return baseUrl;
+
+    // 2) tunnel state（Named Tunnel の publicUrl）
+    try{
+      if (window.asu && typeof window.asu.getTunnelState === "function"){
+        const st = await window.asu.getTunnelState();
+        const u = (st && st.publicUrl) ? String(st.publicUrl).trim() : "";
+        if (u) return u.replace(/\/+$/, "");
+      }
+    }catch(_){}
+
+    // 3) last resort
+    return "";
+  }
+
+  // 公開URL（/s/<slug>/listen）
+  if (btnCopyPublicListen) {
+    btnCopyPublicListen.addEventListener("click", async () => {
+      const slug = await getSlugSafe();
+      const baseUrl = await getPublicBaseUrl();
+      if (!baseUrl) {
+        btnCopyPublicListen.textContent = "本番URL未設定";
+        setTimeout(() => (btnCopyPublicListen.textContent = "公開URLをコピー"), 1200);
+        return;
+      }
+      const url = `${baseUrl}/s/${slug}/listen`;
+      const ok = await copyText(url);
+      btnCopyPublicListen.textContent = ok ? "公開URLコピーOK" : "コピー失敗";
+      setTimeout(() => (btnCopyPublicListen.textContent = "公開URLをコピー"), 1200);
+    });
+  }
+
+  // LAN内URL（LAN IPで /s/<slug>/listen を作る：127.0.0.1は別端末から開けない）
+  if (btnCopyLanListen) {
+    btnCopyLanListen.addEventListener("click", async () => {
+      const slug = await getSlugSafe();
+
+      let urls = {};
+      try { urls = await window.asu.getUrls(); } catch (_) { urls = {}; }
+
+      const base = String(urls.http || urls.https || "").trim().replace(/\/+$/, "");
+      if (!base) {
+        toast("LAN内URLが取得できません（Nginx起動を確認）");
+        return;
+      }
+
+      // host を LAN IP に差し替え
+      let fixedBase = base;
+      try {
+        const u = new URL(base);
+        if (window.asu && window.asu.getLanIp) {
+          const lan = String(await window.asu.getLanIp()).trim();
+          if (lan) u.hostname = lan;
+        }
+        fixedBase = u.toString().replace(/\/+$/, "");
+      } catch (_) {}
+
+      const url = `${fixedBase}/s/${slug}/listen`;
+      const ok = await copyText(url);
+      btnCopyLanListen.textContent = ok ? "LAN内URLコピーOK" : "コピー失敗";
+      setTimeout(() => (btnCopyLanListen.textContent = "LAN内URLをコピー"), 1200);
+    });
+  }
+
+  // 公開URL埋め込みコード（公開の /asuradio を使う）
+  if (btnCopyPublicEmbed) {
+    btnCopyPublicEmbed.addEventListener("click", async () => {
+      const baseUrl = await getPublicBaseUrl();
+      if (!baseUrl) {
+        btnCopyPublicEmbed.textContent = "本番URL未設定";
+        setTimeout(() => (btnCopyPublicEmbed.textContent = "公開URL埋め込みコードをコピー"), 1200);
+        return;
+      }
+      const streamUrl = `${baseUrl}/asuradio`;
+      const code = buildEmbedCode(streamUrl);
+      const ok = await copyText(code);
+      btnCopyPublicEmbed.textContent = ok ? "埋め込みコピーOK" : "コピー失敗";
+      setTimeout(() => (btnCopyPublicEmbed.textContent = "公開URL埋め込みコードをコピー"), 1200);
     });
   }
 
@@ -295,25 +531,41 @@ function getStationId(){
   return id;
 }
 
-// クリップボードへコピー（fallback付き）
+// クリップボードへコピー（Electron優先 + fallback）
 async function copyText(txt){
+  const s = String(txt ?? "");
+
+  // Electron clipboard（確実）
   try{
-    await navigator.clipboard.writeText(txt);
-    return true;
-  }catch(e){
-    try{
-      const ta = document.createElement("textarea");
-      ta.value = txt;
-      ta.style.position = "fixed";
-      ta.style.left = "-9999px";
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-      return true;
-    }catch(_){
-      return false;
+    if (window.asu && typeof window.asu.copyText === "function"){
+      const r = await window.asu.copyText(s);
+      if (r && r.ok) return true;
     }
+  }catch(_){}
+
+  // fallback: navigator.clipboard
+  try{
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      await navigator.clipboard.writeText(s);
+      return true;
+    }
+  }catch(_){}
+
+  // last resort: execCommand
+  try{
+    const ta = document.createElement("textarea");
+    ta.value = s;
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    ta.style.top = "-9999px";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return !!ok;
+  }catch(_){
+    return false;
   }
 }
 

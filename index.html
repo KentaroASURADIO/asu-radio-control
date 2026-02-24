@@ -87,6 +87,16 @@
   <div id="topBar"> ... </div>
 </div>
 
+    <!-- トータルアクセス（日次確定） -->
+    <div class="card">
+      <div class="row">
+        <div class="title">トータルアクセス</div>
+        <span id="totalAccessDate" class="badge">更新: -</span>
+      </div>
+      <div id="totalAccessDaily" style="font-size:34px; line-height:1; font-weight:900;">0</div>
+      <div class="info">/asuradio の成功アクセス（200/206）を日次で積み上げ</div>
+    </div>
+
 <div class="wrap">
     <div class="top">
       <div>
@@ -130,20 +140,37 @@
       <div id="nextAction" class="info">-</div>
     </div>
 
-    <!-- URL -->
-    <div class="card">
-      <div class="title">リスナー用URL（この2つを配ればOK）</div>
-      <div class="info">
-HTTP（テスト用）: <code id="urlHttp">-</code>
-HTTPS（本番想定）: <code id="urlHttps">-</code>
-※HTTPSは自己署名の警告が出ます（開発中は正常）
-      </div>
-
       <div class="btns">
         <button id="btnOpenHttp">HTTPで開く</button>
         <button id="btnOpenHttps">HTTPSで開く</button>
         <button id="btnCopyEmbed">埋め込みコードをコピー</button>
         <button id="btnCopyStreamUrl">配信用URLをコピー</button>
+      </div>
+    </div>
+
+    <!-- 公開設定（初回セットアップ） -->
+    <div class="card">
+      <div class="title">公開設定（初回セットアップ）</div>
+
+      <div class="row">
+        <div style="min-width:110px">局名</div>
+        <input id="stationName" type="text" placeholder="例：あすラジ" style="flex:1" />
+      </div>
+
+      <div class="row">
+        <div style="min-width:110px">公開slug</div>
+        <input id="publicSlug" type="text" placeholder="例：shinjo-asuradio" style="flex:1" />
+      </div>
+
+      <div class="info">
+        公開URLは <code>/s/&lt;slug&gt;/listen</code> になります（英小文字・数字・ハイフン推奨）
+      </div>
+
+      <div class="btns">
+        <button id="btnSaveSetup">設定を保存</button>
+        <button id="btnCopyPublicListen">公開URLをコピー</button>
+        <button id="btnCopyLanListen">LAN内URLをコピー</button>
+        <button id="btnCopyPublicEmbed">公開URL埋め込みコードをコピー</button>
       </div>
     </div>
 

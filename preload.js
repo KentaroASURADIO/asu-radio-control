@@ -1,18 +1,21 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("asu", {
-  
   getConfig: () => ipcRenderer.invoke("asu:get-config"),
   saveConfig: (cfg) => ipcRenderer.invoke("asu:save-config", cfg),
-getUrls: () => ipcRenderer.invoke("asu:get-urls"),
+
+  getUrls: () => ipcRenderer.invoke("asu:get-urls"),
+  getLanIp: () => ipcRenderer.invoke("asu:get-lan-ip"),
+  copyText: (t) => ipcRenderer.invoke("asu:copy-text", String(t ?? "")),
+
   getStatus: () => ipcRenderer.invoke("asu:get-status"),
   openExternal: (url) => ipcRenderer.invoke("asu:open-external", url),
   quit: () => ipcRenderer.invoke("asu:quit"),
+
   // ---- Tunnel (cloudflared) ----
   getTunnelState: () => ipcRenderer.invoke("asu:get-tunnel-state"),
   copyTunnelUrl: () => ipcRenderer.invoke("asu:copy-tunnel-url"),
 });
-
 
 // --- asuTunnel (file-based, no main.js required) ---
 (() => {
