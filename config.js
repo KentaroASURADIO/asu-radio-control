@@ -68,6 +68,72 @@ function saveState(userDataDir, state) {
   fs.writeFileSync(p.stateFile, JSON.stringify(state, null, 2), "utf8");
   return { ok: true };
 }
+// ===== Public Config (Phase2) =====
+
+const DEFAULT_PUBLIC_CONFIG = {
+  public: {
+    stationName: "",
+    slug: "",
+    baseUrl: "https://asuradiocontrol.live"
+  }
+};
+
+function publicConfigPath(userDataDir) {
+  const runtimeDir = path.join(userDataDir, "runtime");
+  ensureDir(runtimeDir);
+  return path.join(runtimeDir, "config.json");
+}
+
+function loadPublicConfig(userDataDir) {
+  const file = publicConfigPath(userDataDir);
+
+  // ファイルが無い場合 → デフォルトを返す
+  if (!fs.existsSync(file)) {
+    return { ok: true, config: DEFAULT_PUBLIC_CONFIG, isDefault: true };
+  }
+
+  try {
+    const raw = fs.readFileSync(file, "utf8");
+    const cfg = JSON.parse(raw);
+    if (!cfg || typeof cfg !== "object") throw new Error("Invalid JSON");
+
+    if (!cfg.public) cfg.public = {};
+    if (typeof cfg.public.stationName !== "string") cfg.public.stationName = "";
+    if (typeof cfg.public.slug !== "string") cfg.public.slug = "";
+    if (typeof cfg.public.baseUrl !== "string") cfg.public.baseUrl = "";
+
+    // 🔴 ここがSTEP3の追加部分（空ならデフォルト）
+    if (!cfg.public.baseUrl.trim()) {
+      cfg.public.baseUrl = "https://asuradiocontrol.live";
+    }
+
+    return { ok: true, config: { public: cfg.public }, isDefault: false };
+  } catch (e) {
+    return { ok: false, error: `public config が壊れています: ${e.message}` };
+  }
+}
+
+function savePublicConfig(userDataDir, config) {
+  const file = publicConfigPath(userDataDir);
+
+  const input = (config && typeof config === "object") ? config : {};
+  const p = (input.public && typeof input.public === "object") ? input.public : {};
+
+  // public だけを正として保存（他のキーは捨てる）
+  const merged = {
+    public: {
+      stationName: typeof p.stationName === "string" ? p.stationName : "",
+      slug: typeof p.slug === "string" ? p.slug : "",
+baseUrl:
+  (typeof p.baseUrl === "string" && p.baseUrl.trim())
+    ? p.baseUrl.trim().replace(/\/+$/, "")
+    : "https://asuradiocontrol.live",
+    }
+  };
+
+  fs.writeFileSync(file, JSON.stringify(merged, null, 2), "utf8");
+  return { ok: true };
+}
 
 module.exports = {
   DEFAULT_CONFIG,
@@ -75,4 +141,9 @@ module.exports = {
   loadConfig,
   saveConfig,
   saveState,
+
+  // Phase2 Public
+  DEFAULT_PUBLIC_CONFIG,
+  loadPublicConfig,
+  savePublicConfig,
 };

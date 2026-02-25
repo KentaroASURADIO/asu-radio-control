@@ -32,23 +32,29 @@ setText("urlHttp", urls.http);
     const d = st?.totalAccess?.dailyDate ?? "";
     setText("totalAccessDate", d ? `更新: ${d} 24:00` : "更新: -");
 
-    // public.baseUrl を入力欄に反映（APIが無ければlocalStorageから）
-    try{
-      const inputPublic = document.getElementById("publicBaseUrl");
-      if (inputPublic){
-        if (window.asu && window.asu.getConfig){
-          const cfg = await window.asu.getConfig();
-          const v = (cfg && cfg.public && cfg.public.baseUrl) ? String(cfg.public.baseUrl) : "";
-          inputPublic.value = v;
-        } else {
-          inputPublic.value = localStorage.getItem("asu.publicBaseUrl") || "";
-        }
-      }
-    }catch(e){
-      const inputPublic = document.getElementById("publicBaseUrl");
-      if (inputPublic) inputPublic.value = localStorage.getItem("asu.publicBaseUrl") || "";
-    }
+// Phase2: public config を入力欄へ反映（getConfigのみ正）
+try {
+  const inputPublic = document.getElementById("publicBaseUrl");
+  const inputName = document.getElementById("stationName");
+  const inputSlug = document.getElementById("publicSlug");
 
+  if (window.asu && window.asu.getConfig) {
+    const cfg = await window.asu.getConfig();
+    console.log("[DBG cfg.public]", JSON.stringify((cfg && cfg.public) ? cfg.public : null));   
+    const pub = (cfg && cfg.public) ? cfg.public : {};
+
+    if (inputPublic) inputPublic.value = pub.baseUrl || "";
+    if (inputName) inputName.value = pub.stationName || "";
+    if (inputSlug) inputSlug.value = pub.slug || "";
+  } else {
+    // APIが無い場合のみlocalStorage（補助）
+    if (inputPublic) inputPublic.value = localStorage.getItem("asu.publicBaseUrl") || "";
+    if (inputName) inputName.value = localStorage.getItem("asu.stationName") || "";
+    if (inputSlug) inputSlug.value = localStorage.getItem("asu.publicSlug") || "";
+  }
+} catch (e) {
+  console.error(e);
+}
 
     // Flow view (troubleshooting)
     updateFlow(st);
@@ -261,47 +267,63 @@ const baseUrl = String(
     });
   }
 
-// 局名・slug 保存
+// 局名・slug・baseUrl 保存（Phase2: runtime/config.json に統一）
 const inputStationName = document.getElementById("stationName");
 const inputSlug = document.getElementById("publicSlug");
+const inputPublicBaseUrl = document.getElementById("publicBaseUrl");
 const btnSaveSetup = document.getElementById("btnSaveSetup");
+
+function sanitizeSlug(raw) {
+  let slug = String(raw || "").trim();
+  slug = slug
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9._-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug;
+}
+
+function normalizeBaseUrl(raw) {
+  const v = String(raw || "").trim();
+  return v.replace(/\/+$/, "");
+}
 
 if (btnSaveSetup && inputStationName && inputSlug) {
   btnSaveSetup.addEventListener("click", async () => {
     const stationName = String(inputStationName.value || "").trim();
-    let slug = String(inputSlug.value || "").trim();
-
-    // slug サニタイズ
-    slug = slug
-      .toLowerCase()
-      .replace(/\s+/g, "-")
-      .replace(/[^a-z0-9._-]/g, "")
-      .replace(/-+/g, "-")
-      .replace(/^-+|-+$/g, "");
+    const slug = sanitizeSlug(inputSlug.value);
+    const baseUrl = inputPublicBaseUrl ? normalizeBaseUrl(inputPublicBaseUrl.value) : "";
 
     try {
-      if (window.asu && window.asu.getConfig && window.asu.saveConfig) {
-        const cfg = await window.asu.getConfig();
-
-        cfg.station = cfg.station || {};
-        cfg.station.name = stationName;
-
-        cfg.public = cfg.public || {};
-        cfg.public.slug = slug;
-
-        const r = await window.asu.saveConfig(cfg);
-        btnSaveSetup.textContent = (r && r.ok) ? "保存しました！" : "保存失敗";
-      } else {
-        localStorage.setItem("asu.stationName", stationName);
-        localStorage.setItem("asu.publicSlug", slug);
-        btnSaveSetup.textContent = "保存しました！（暫定）";
+      if (!(window.asu && window.asu.saveConfig)) {
+        btnSaveSetup.textContent = "API未接続";
+        setTimeout(() => (btnSaveSetup.textContent = "設定を保存"), 1200);
+        return;
       }
+
+      // Phase2: public専用の形だけを保存（他キーは一切送らない）
+      const next = {
+        public: {
+          stationName,
+          slug,
+          baseUrl,
+        },
+      };
+
+      const r = await window.asu.saveConfig(next);
+      btnSaveSetup.textContent = (r && r.ok) ? "保存しました！" : "保存失敗";
+
+      // localStorage は補助（あってもなくても動く）
+      localStorage.setItem("asu.stationName", stationName);
+      localStorage.setItem("asu.publicSlug", slug);
+      if (inputPublicBaseUrl) localStorage.setItem("asu.publicBaseUrl", baseUrl);
     } catch (e) {
       console.error(e);
       btnSaveSetup.textContent = "保存エラー";
     }
 
-    setTimeout(() => btnSaveSetup.textContent = "設定を保存", 1200);
+    setTimeout(() => (btnSaveSetup.textContent = "設定を保存"), 1200);
   });
 }
 

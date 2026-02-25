@@ -1136,25 +1136,33 @@ app.on("window-all-closed", () => {
   app.quit();
 });
 
-
-// ===== Config IPC (public.baseUrl 保存など) =====
+// ===== Config IPC (PUBLIC: runtime/config.json) =====
 ipcMain.handle("asu:get-config", async () => {
-  return CURRENT_CONFIG;
+  try {
+    const userDataDir = app.getPath("userData");
+    const { loadPublicConfig } = require("./config");
+    const r = loadPublicConfig(userDataDir);
+    if (r && r.ok) return r.config;
+    return { public: { stationName: "", slug: "", baseUrl: "" } };
+  } catch (e) {
+    return { public: { stationName: "", slug: "", baseUrl: "" } };
+  }
 });
 
 ipcMain.handle("asu:save-config", async (_ev, nextCfg) => {
   try {
     const userDataDir = app.getPath("userData");
-    // 軽い整形：必須キーがなければDEFAULT_CONFIGで補完
-    const { DEFAULT_CONFIG, saveConfig } = require("./config");
-    const merged = { ...DEFAULT_CONFIG, ...(nextCfg || {}) };
-    if (!merged.public) merged.public = { baseUrl: "" };
+    const { DEFAULT_PUBLIC_CONFIG, savePublicConfig } = require("./config");
+
+    // public専用として整形（stationName/slug/baseUrl だけ正とする）
+    const merged = { ...DEFAULT_PUBLIC_CONFIG, ...(nextCfg || {}) };
+    if (!merged.public) merged.public = { stationName: "", slug: "", baseUrl: "" };
+    if (typeof merged.public.stationName !== "string") merged.public.stationName = "";
+    if (typeof merged.public.slug !== "string") merged.public.slug = "";
     if (typeof merged.public.baseUrl !== "string") merged.public.baseUrl = "";
-    const r = saveConfig(userDataDir, merged);
-    if (r && r.ok) {
-      CURRENT_CONFIG = merged;
-      return { ok: true };
-    }
+
+    const r = savePublicConfig(userDataDir, merged);
+    if (r && r.ok) return { ok: true, config: merged };
     return { ok: false, error: "save failed" };
   } catch (e) {
     return { ok: false, error: String(e) };
