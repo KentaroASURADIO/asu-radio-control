@@ -59,6 +59,28 @@ const fs = require("fs");
 const { spawn } = require("child_process");
 const axios = require("axios");
 const keytar = require("keytar");
+// ★ secrets (Icecast passwords)
+const SECRET_SERVICE = "AsuRadioControl";
+
+function genPassword(len = 20) {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_";
+  let out = "";
+  for (let i = 0; i < len; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return out;
+}
+
+async function getOrCreateSecret(accountKey) {
+  try {
+    const cur = await keytar.getPassword(SECRET_SERVICE, accountKey);
+    if (cur && String(cur).trim()) return String(cur);
+    const p = genPassword(20);
+    await keytar.setPassword(SECRET_SERVICE, accountKey, p);
+    return p;
+  } catch (e) {
+    // keytar不可でも動作は止めない（ただし再起動で変わる）
+    return genPassword(20);
+  }
+}
 const Mustache = require("mustache");
 const { loadConfig, saveConfig, saveState, configPaths } = require("./config");
 const SERVICE = "AsuRadioControl";
@@ -653,11 +675,16 @@ function copyBundledBinariesIfNeeded(runtimeDir) {
   copyDirRecursiveIfMissing(srcAdmin, dstAdmin);
 }
 
-function renderConfigsIfNeeded(runtimeDir) {
+async function renderConfigsIfNeeded(runtimeDir) {
   const iceConf = path.join(runtimeDir, "icecast", "icecast.xml");
   const ngxConf = path.join(runtimeDir, "nginx", "nginx.conf");
 
   if (!fs.existsSync(iceConf) || process.env.FORCE_REGEN === "1") {
+    // ★ 初回だけ生成 → 以後固定（keytar）
+    const srcPass = await getOrCreateSecret("icecast_source_password");
+    const relayPass = await getOrCreateSecret("icecast_relay_password");
+    const adminPass = await getOrCreateSecret("icecast_admin_password");
+
     writeFromTemplate(
       resPath("templates", "icecast", "icecast.xml"),
       iceConf,
@@ -666,10 +693,10 @@ function renderConfigsIfNeeded(runtimeDir) {
         ICECAST_PORT: 8000,
         HOSTNAME: "127.0.0.1",
         SOURCE_USER: "source",
-        SOURCE_PASSWORD: "change-me",
-        RELAY_PASSWORD: "change-me",
+        SOURCE_PASSWORD: srcPass,   // ★
+        RELAY_PASSWORD: relayPass,  // ★
         ADMIN_USER: "admin",
-        ADMIN_PASSWORD: "change-me",
+        ADMIN_PASSWORD: adminPass,  // ★
       }
     );
   }
@@ -1073,8 +1100,7 @@ CURRENT_CONFIG = appConfig;
 
   const runtimeDir = getRuntimeDir();
   copyBundledBinariesIfNeeded(runtimeDir);
-  const { iceConf, ngxConf } = renderConfigsIfNeeded(runtimeDir);
-
+  const { iceConf, ngxConf } = await renderConfigsIfNeeded(runtimeDir);
   
   try {
     ensureNginxHttps(ngxConf, runtimeDir, appConfig);
@@ -1147,6 +1173,22 @@ ipcMain.handle("asu:get-config", async () => {
   } catch (e) {
     return { public: { stationName: "", slug: "", baseUrl: "" } };
   }
+});
+
+ipcMain.handle("asu:get-butt-info", async () => {
+  const userDataDir = app.getPath("userData"); // ★追加（これだけで直る）
+
+  const cfgRes = loadConfig(userDataDir);
+  const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
+
+  const host = "127.0.0.1";
+  const port = Number(cfg?.ports?.preferred?.icecast ?? 8000);
+  const mount = String(cfg?.stream?.mount ?? "/asuradio");
+  const user = "source";
+
+  const pass = await getOrCreateSecret("icecast_source_password"); // ★ここが重要
+
+  return { host, port, mount, user, pass };
 });
 
 ipcMain.handle("asu:save-config", async (_ev, nextCfg) => {

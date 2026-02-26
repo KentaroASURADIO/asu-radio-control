@@ -236,6 +236,39 @@ const baseUrl = String(
     btnUrl.textContent = ok ? "URLコピーOK" : "コピー失敗";
     setTimeout(() => (btnUrl.textContent = "配信用URLをコピー"), 1200);
   });
+  // ★★★★★ BUTT Copy buttons（IPC copyText 経由）ここから
+  const bindCopy = (btnId, valueId) => {
+    const b = el(btnId);
+    const v = el(valueId);
+    if (!b || !v) return;
+    b.addEventListener("click", async () => {
+      try {
+        const t = String(v.textContent || "").trim();
+        if (!t || t === "-") return;
+        await window.asu.copyText(t);
+      } catch (_) {}
+    });
+  };
+
+bindCopy("btnCopyButtHost",  "txtButtHost");
+bindCopy("btnCopyButtPort",  "txtButtPort");
+bindCopy("btnCopyButtUser",  "txtButtUser");
+bindCopy("btnCopyButtMount", "txtButtMount");
+// Password は伏字表示なので、取得値からコピーする（これは既存のままでOK）
+
+  // Password は表示が伏字なので、getButtInfo() の pass をコピーする
+  const bPass = el("btnCopyButtPass");
+  if (bPass) {
+    bPass.addEventListener("click", async () => {
+      try {
+        const info = await window.asu.getButtInfo();
+        const p = (info && info.pass) ? String(info.pass) : "";
+        if (!p) return;
+        await window.asu.copyText(p);
+      } catch (_) {}
+    });
+  }
+  // ★★★★★ BUTT Copy buttons ここまで
 }
 
 
@@ -447,14 +480,134 @@ if (btnSaveSetup && inputStationName && inputSlug) {
 
 }
 
+// ===== BUTT Card (single) =====
+let __buttInfo = { host:"", port:"", user:"", mount:"", pass:"" };
+
+function buttSet(id, v){
+  const el = document.getElementById(id);
+  if (!el) return;
+  const s = (v === undefined || v === null) ? "" : String(v);
+  el.textContent = s.trim() ? s : "-";
+}
+
+function buttRenderPass(){
+  const show = (localStorage.getItem("arc_show_butt_pass") === "1");
+  const p = String(__buttInfo.pass || "");
+const el = document.getElementById("buttPass"); 
+  if (!el) return;
+  el.textContent = show ? (p.trim() ? p : "-") : (p.trim() ? "••••••••" : "-");
+}
+
+async function refreshButtCard(){
+  try{
+    if (!window.asu || typeof window.asu.getButtInfo !== "function") {
+      console.error("[BUTT] preload missing getButtInfo");
+      ["buttHost","buttPort","buttUser","buttMount","buttPass"].forEach(id => buttSet(id, "-"));
+      return;
+    }
+
+    const info = await window.asu.getButtInfo();
+    console.log("[BUTT] RAW:", info);
+
+    __buttInfo = {
+      host:  String(info?.host  ?? ""),
+      port:  String(info?.port  ?? ""),
+      user:  String(info?.user  ?? ""),
+      mount: String(info?.mount ?? ""),
+      pass:  String(info?.pass  ?? ""),
+    };
+
+    buttSet("buttHost",  __buttInfo.host);
+    buttSet("buttPort",  __buttInfo.port);
+    buttSet("buttUser",  __buttInfo.user);
+    buttSet("buttMount", __buttInfo.mount);
+    buttRenderPass();
+
+const bind = (btnId, getter, label) => {
+  const b = document.getElementById(btnId);
+  if (!b) return;
+
+  const baseText = b.textContent;
+
+  const flash = (t, ms) => {
+    b.textContent = t;
+    setTimeout(() => (b.textContent = baseText), ms);
+  };
+
+  b.onclick = async () => {
+    const v = String(getter() || "").trim();
+    if (!v) { flash("Empty", 800); return; }
+
+    try {
+      const ok = await copyText(v);
+      if (ok) flash(label ? `${label} ✓` : "Copied!", 1000);
+      else flash("Failed", 1200);
+    } catch (e) {
+      console.error("[BUTT] copy fail", btnId, e);
+      flash("Failed", 1200);
+    }
+  };
+};    
+
+bind("btnCopyButtHost",  () => __buttInfo.host,  "Address");
+bind("btnCopyButtPort",  () => __buttInfo.port,  "Port");
+bind("btnCopyButtUser",  () => __buttInfo.user,  "User");
+bind("btnCopyButtMount", () => __buttInfo.mount, "Mount");
+bind("btnCopyButtPass",  () => __buttInfo.pass,  "Pass");
+
+  }catch(e){
+    console.error("[BUTT] refresh error:", e);
+  }
+}
+
+function wireButtPassToggle(){
+  const t = document.getElementById("btnToggleButtPass");
+  if (!t) return;
+  t.onclick = () => {
+    const cur = (localStorage.getItem("arc_show_butt_pass") === "1");
+    localStorage.setItem("arc_show_butt_pass", cur ? "0" : "1");
+    buttRenderPass();
+  };
+}
+
+function bootButtCard(){
+  // 起動時は arc_hide_butt_card が "1" の時だけ閉じる
+  const card = document.getElementById("cardButt");
+  if (card) {
+    try { card.style.display = (localStorage.getItem("arc_hide_butt_card") === "1") ? "none" : ""; }
+    catch (_) { card.style.display = ""; }
+  }
+
+  const btnClose = document.getElementById("btnCloseButtCard");
+  if (btnClose && card) {
+    btnClose.onclick = () => {
+      card.style.display = "none";
+      try { localStorage.setItem("arc_hide_butt_card", "1"); } catch(_) {}
+    };
+  }
+
+  const btnShow = document.getElementById("btnShowButtCard");
+  if (btnShow && card) {
+    btnShow.onclick = async () => {
+      card.style.display = "";
+      try { localStorage.removeItem("arc_hide_butt_card"); } catch(_) {}
+      await refreshButtCard();
+    };
+  }
+
+  wireButtPassToggle();
+  refreshButtCard();
+}
+// ===== /BUTT Card =====
+
 window.addEventListener("DOMContentLoaded", async () => {
-  // 二重初期化ガード（renderer再ロードや再注入でも増殖させない）
   if (window.__asuBooted) return;
   window.__asuBooted = true;
 
   wire();
+  bootButtCard(); // ★BUTTカード初期化
 
-  // refresh多重実行ガード（重い/遅いと積み残しが起きる）
+  // refresh多重実行ガード
   let inFlight = false;
   const tick = async () => {
     if (inFlight) return;
@@ -465,7 +618,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   await tick();
   window.__asuRefreshTimer = setInterval(tick, 2000);
 });
-
+let __buttCardAutoClosed = false;
 // ===== Flow troubleshooting (BUTT → Icecast → Nginx → Listener) =====
 function setNode(id, kind){
   const n = document.getElementById(id);
@@ -499,7 +652,17 @@ async function updateFlow(st){
       let lastErr = null;
       for (let i=0; i<=retries; i++){
         try{
-          const r = await fetch("http://127.0.0.1:8000/status-json.xsl", { cache: "no-store" });
+let base = "http://127.0.0.1:8000";
+try {
+  if (window.asu && typeof window.asu.getButtInfo === "function") {
+    const bi = await window.asu.getButtInfo();
+    const h = String(bi?.host || "127.0.0.1").trim();
+    const p = String(bi?.port ?? "8000").trim();
+    base = `http://${h}:${p}`;
+  }
+} catch (_) {}
+
+const r = await fetch(`${base}/status-json.xsl`, { cache: "no-store" });
           const t = await r.text();
           try{
             return JSON.parse(t);
@@ -518,17 +681,32 @@ async function updateFlow(st){
 
     const j = await fetchIcecastStatusSafe(2);
     const src = j && j.icestats ? j.icestats.source : null;
-if (src){
-      setNode("nButt","ok");
-      if (iceOk) setOnAir("ok","放送中（ON AIR）","BUTTが接続され、/asuradio に送信されています。");
+
+    if (src) {
+
+      // ★BUTT接続（sourceが存在）した瞬間に支援カードを自動で閉じる（1回だけ）
+      if (!__buttCardAutoClosed) {
+        __buttCardAutoClosed = true;
+        const card = document.getElementById("cardButt");
+        if (card) card.style.display = "none";
+        try { localStorage.setItem("arc_hide_butt_card", "1"); } catch (_) {}
+      }
+
+      setNode("nButt", "ok");
+      if (iceOk) setOnAir("ok", "放送中（ON AIR）", "BUTTが接続され、/asuradio に送信されています。");
+
     } else {
-      setNode("nButt","warn");
-      if (iceOk) setOnAir("warn","停止中（OFF AIR）","BUTTが未接続です（放送していないだけ）。");
+
+      setNode("nButt", "warn");
+      if (iceOk) setOnAir("warn", "停止中（OFF AIR）", "BUTTが未接続です（放送していないだけ）。");
+
     }
   }catch(e){
+    const msg = String(e && (e.message || e.stack || e));
+    console.error("[FLOW] updateFlow failed:", msg);
     setNode("nButt","ng");
-    setOnAir("ng","エラー","Icecastのstatus取得に失敗。Icecastが落ちている/起動中/通信不可の可能性。");
-  }
+    setOnAir("ng","エラー","FLOW失敗: " + msg.slice(0, 200));
+  } 
 }
 
 // ===== ON AIR (big) + Embed code copy =====

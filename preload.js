@@ -7,7 +7,8 @@ contextBridge.exposeInMainWorld("asu", {
   getUrls: () => ipcRenderer.invoke("asu:get-urls"),
   getLanIp: () => ipcRenderer.invoke("asu:get-lan-ip"),
   copyText: (t) => ipcRenderer.invoke("asu:copy-text", String(t ?? "")),
-
+  // ★ BUTT 接続情報取得
+  getButtInfo: () => ipcRenderer.invoke("asu:get-butt-info"),
   getStatus: () => ipcRenderer.invoke("asu:get-status"),
   openExternal: (url) => ipcRenderer.invoke("asu:open-external", url),
   quit: () => ipcRenderer.invoke("asu:quit"),

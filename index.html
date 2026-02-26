@@ -62,7 +62,19 @@
     summary{cursor:pointer;color:var(--muted);font-weight:800}
     .kv{display:grid;grid-template-columns:120px 1fr;gap:8px;margin-top:10px;font-size:12px;color:var(--muted)}
     .kv div:nth-child(odd){color:#c9d1ff}
-  </style>
+/* ★ BUTT card (yellow accent) */
+.buttCard.is-yellow{
+  border: 1px solid rgba(255, 215, 80, 0.42);
+  box-shadow: 0 0 0 1px rgba(255, 215, 80, 0.10) inset;
+}
+.buttCard.is-yellow .title{
+  color: rgba(255, 230, 140, 0.98);
+}
+.buttCard.is-yellow button{
+  border-color: rgba(255, 215, 80, 0.28);
+} 
+
+ </style>
 <style>
 .dev-only{display:none!important;}
 </style>
@@ -82,10 +94,6 @@
   <div id="topBar" class="topbar warn">
     <div class="topbarTitle">asu-radio-control</div>
       </div>
-<div id="headerRow">
-  <div id="listenerMini"> ... </div>
-  <div id="topBar"> ... </div>
-</div>
 
     <!-- トータルアクセス（日次確定） -->
     <div class="card">
@@ -109,6 +117,90 @@
       </div>
     </div>
 
+<!-- ===================== -->
+<!-- BUTT top (always here) -->
+<!-- ===================== -->
+<div id="buttTopArea" style="max-width:980px;margin:0 auto 12px auto;">
+  <button id="btnShowButtCard" style="margin-bottom:10px;">BUTT設定を表示</button>
+
+  <div class="card buttCard is-yellow" id="cardButt">
+    <div class="row" style="justify-content: space-between; align-items:center;">
+      <div class="title">BUTT 接続支援（送信）</div>
+      <button id="btnCloseButtCard" class="btnSmall">CLOSE</button>
+    </div>
+
+    <div class="info" style="margin-top:8px;">
+      BUTTの設定画面と同じ並びです（Icecast / SSLなし）
+    </div>
+
+    <!-- BUTT-like layout (3 rows) -->
+    <div class="grid" style="margin-top:14px;">
+
+      <!-- Row1 Left: Address -->
+      <div class="card" style="padding:12px;">
+        <div class="row" style="justify-content:space-between; align-items:center;">
+          <div class="title">Address</div>
+          <button id="btnCopyButtHost" class="btnSmall">Copy</button>
+        </div>
+        <div id="buttHost" class="info">-</div>
+      </div>
+
+      <!-- Row1 Right: Port -->
+      <div class="card" style="padding:12px;">
+        <div class="row" style="justify-content:space-between; align-items:center;">
+          <div class="title">Port</div>
+          <button id="btnCopyButtPort" class="btnSmall">Copy</button>
+        </div>
+        <div id="buttPort" class="info">-</div>
+      </div>
+
+      <!-- Row2 Left: Password -->
+      <div class="card" style="padding:12px;">
+        <div class="row" style="justify-content:space-between; align-items:center;">
+          <div class="title">Password</div>
+          <button id="btnCopyButtPass" class="btnSmall">Copy</button>
+        </div>
+        <div id="buttPass" class="info">••••••••</div>
+      </div>
+
+      <!-- Row2 Right: SHOW/HIDE card (右列真ん中) -->
+      <div class="card" id="btnToggleButtPass" style="padding:12px; cursor:pointer; user-select:none;">
+        <div class="row" style="justify-content:center; align-items:center;">
+          <div id="buttPassToggleLabel" class="title" style="text-align:center;">SHOW</div>
+        </div>
+        <div class="info" style="text-align:center; margin-top:6px;">クリックで表示/非表示</div>
+      </div>
+
+      <!-- Row3 Left: Icecast mountpoint -->
+      <div class="card" style="padding:12px;">
+        <div class="row" style="justify-content:space-between; align-items:center;">
+          <div class="title">Icecast mountpoint</div>
+          <button id="btnCopyButtMount" class="btnSmall">Copy</button>
+        </div>
+        <div id="buttMount" class="info">-</div>
+      </div>
+
+      <!-- Row3 Right: Icecast user -->
+      <div class="card" style="padding:12px;">
+        <div class="row" style="justify-content:space-between; align-items:center;">
+          <div class="title">Icecast user</div>
+          <button id="btnCopyButtUser" class="btnSmall">Copy</button>
+        </div>
+        <div id="buttUser" class="info">-</div>
+      </div>
+    </div>
+
+    <details open style="margin-top:12px;">
+      <summary>BUTTの設定手順（ここだけ見ればOK）</summary>
+      <div class="info" style="margin-top:8px; line-height:1.9;">
+        1) BUTT → Settings → Server → Type: <b>Icecast</b><br/>
+        2) Address / Port / Mount / User / Password を ARCからコピペ<br/>
+        3) SSL/TLS は <b>OFF</b><br/>
+        4) Save → Connect
+      </div>
+    </details>
+  </div> <!-- /cardButt -->
+</div> <!-- /buttTopArea -->
 
     <!-- 放送中/停止中（大表示） -->
     <div class="card" id="onAirBanner">
@@ -134,20 +226,6 @@
       <div id="overallHint" class="info">-</div>
     </div>
 
-    <!-- やること -->
-    <div class="card dev-only">
-      <div class="title">次にやること</div>
-      <div id="nextAction" class="info">-</div>
-    </div>
-
-      <div class="btns">
-        <button id="btnOpenHttp">HTTPで開く</button>
-        <button id="btnOpenHttps">HTTPSで開く</button>
-        <button id="btnCopyEmbed">埋め込みコードをコピー</button>
-        <button id="btnCopyStreamUrl">配信用URLをコピー</button>
-      </div>
-    </div>
-
     <!-- 公開設定（初回セットアップ） -->
     <div class="card">
       <div class="title">公開設定（初回セットアップ）</div>
@@ -160,7 +238,8 @@
       <div class="row">
         <div style="min-width:110px">公開slug</div>
         <input id="publicSlug" type="text" placeholder="例：shinjo-asuradio" style="flex:1" />
-      </div>
+<input id="publicBaseUrl" type="text" placeholder="例：https://asuradiocontrol.live" style="flex:1" />    
+  </div>
 
       <div class="info">
         公開URLは <code>/s/&lt;slug&gt;/listen</code> になります（英小文字・数字・ハイフン推奨）
@@ -172,35 +251,6 @@
         <button id="btnCopyLanListen">LAN内URLをコピー</button>
         <button id="btnCopyPublicEmbed">公開URL埋め込みコードをコピー</button>
       </div>
-    </div>
-
-    <!-- 詳細 -->
-    <div class="grid">
-      <div class="card">
-        <div class="row">
-          <div class="title">配信サーバー（Icecast）</div>
-          <span id="bIce" class="badge ng">-</span>
-        </div>
-        <div id="iceInfo" class="info">-</div>
-      </div>
-
-      <div class="card">
-        <div class="row">
-          <div class="title">中継（Nginx）</div>
-          <span id="bProxy" class="badge ng">-</span>
-        </div>
-        <div id="proxyInfo" class="info">-</div>
-
-        <details>
-          <summary>詳細（専門向け）</summary>
-          <div class="kv">
-            <div>HTTP</div><div id="httpInfo">-</div>
-            <div>HTTPS</div><div id="httpsInfo">-</div>
-          </div>
-        </details>
-      </div>
-    </div>
-  </div>
 
     <!-- 接続チェック（トラブルシューティング） -->
     <div class="card">
