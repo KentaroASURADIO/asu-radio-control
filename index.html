@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
   <title>asu-radio-control</title>
   <style>
+
     :root{
       --bg:#0b1020; --panel:#121a33; --text:#e9ecff; --muted:#aab2d6;
       --ok:#25c26e; --ng:#ff4d6d; --warn:#ffd166;
@@ -29,6 +30,24 @@
       box-shadow: 0 10px 25px rgba(0,0,0,0.25);
       margin-bottom:12px;
     }
+
+    .hint{
+      font-size:12px;
+      color:var(--muted);
+      margin-top:6px;
+      line-height:1.4;
+    }
+
+    #publicLinkPreview{
+      padding:10px 14px;
+      border-radius:12px;
+      background:rgba(255,255,255,0.06);
+      font-family:monospace;
+      font-size:14px;
+      word-break:break-all;
+      border:1px solid rgba(255,255,255,0.08);
+    }
+
     .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
     .title{font-weight:800;font-size:14px}
     .big{
@@ -62,6 +81,7 @@
     summary{cursor:pointer;color:var(--muted);font-weight:800}
     .kv{display:grid;grid-template-columns:120px 1fr;gap:8px;margin-top:10px;font-size:12px;color:var(--muted)}
     .kv div:nth-child(odd){color:#c9d1ff}
+
 /* ★ BUTT card (yellow accent) */
 .buttCard.is-yellow{
   border: 1px solid rgba(255, 215, 80, 0.42);
@@ -73,11 +93,60 @@
 .buttCard.is-yellow button{
   border-color: rgba(255, 215, 80, 0.28);
 } 
+/* gentle yellow pulse (onboarding) */
 
- </style>
-<style>
+/* STRONG onboarding highlight */
+.arc-blink-yellow{
+  animation: arcBlinkYellowStrong 0.9s ease-in-out infinite;
+  border-radius: 14px;
+}
+
+@keyframes arcBlinkYellowStrong{
+  0% {
+    outline: 2px solid rgba(255,215,80,0.18);
+    box-shadow:
+      0 0 0 rgba(255,215,80,0.00),
+      0 0 0 1px rgba(255,215,80,0.08) inset;
+  }
+  50% {
+    outline: 3px solid rgba(255,215,80,0.78);
+    box-shadow:
+      0 0 32px rgba(255,215,80,0.65),
+      0 0 0 2px rgba(255,215,80,0.22) inset;
+  }
+  100% {
+    outline: 2px solid rgba(255,215,80,0.18);
+    box-shadow:
+      0 0 0 rgba(255,215,80,0.00),
+      0 0 0 1px rgba(255,215,80,0.08) inset;
+  }
+}
+
+  .setupBlink {
+    position: relative;
+    border: 1px solid rgba(255, 215, 80, .35);
+  }
+
+  .setupBlink.is-blinking {
+    animation: setupPulse 1.2s ease-in-out infinite;
+  }
+
+  @keyframes setupPulse {
+    0%, 100% { box-shadow: 0 0 0 rgba(255,215,80,0.0); }
+    50%      { box-shadow: 0 0 18px rgba(255,215,80,0.35); }
+  }
+
+  .setupBlink.is-blinking input {
+    background: rgba(0,0,0,0.25);
+  }
+
+/* Public setup: blink card only (do NOT affect inputs) */
+#publicSetupInputs.setupBlink.is-blinking input{
+  background: unset !important;
+}
+
 .dev-only{display:none!important;}
-</style>
+ </style>
 </head>
 <body>
 
@@ -113,7 +182,7 @@
       </div>
       <div class="btns" style="margin:0">
         <button id="btnRefresh">更新</button>
-        <button id="btnQuit" class="danger">終了</button>
+<button id="btnQuit" class="danger">終了</button>        
       </div>
     </div>
 
@@ -121,85 +190,101 @@
 <!-- BUTT top (always here) -->
 <!-- ===================== -->
 <div id="buttTopArea" style="max-width:980px;margin:0 auto 12px auto;">
-  <button id="btnShowButtCard" style="margin-bottom:10px;">BUTT設定を表示</button>
+<div style="display:flex; gap:10px; align-items:center; margin-bottom:10px;">
+  <button id="btnShowButtCard">BUTT設定を表示</button>
+</div>  
 
-  <div class="card buttCard is-yellow" id="cardButt">
-    <div class="row" style="justify-content: space-between; align-items:center;">
-      <div class="title">BUTT 接続支援（送信）</div>
+<div class="card buttCard is-yellow" id="cardButt">
+  <div class="row" style="justify-content: space-between; align-items:center;">
+    <div class="title">BUTT Connection Guide (Send)</div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <button id="btnButtDownload" class="btnSmall">Download BUTT</button>
       <button id="btnCloseButtCard" class="btnSmall">CLOSE</button>
     </div>
+  </div>
 
-    <div class="info" style="margin-top:8px;">
-      BUTTの設定画面と同じ並びです（Icecast / SSLなし）
+  
+
+
+
+
+
+<div class="info" style="margin-top:8px;">
+    Follow these steps in BUTT (Icecast / SSL OFF):
+  </div>
+
+  <!-- フローガイド（カード横幅に合わせる） -->
+<div id="buttFlowGuide" class="info butt-flow-guide" style="margin-top:8px;">  
+    <b>SETTINGS</b> → <b>SERVER SETTINGS</b> → (top) <b>ADD</b> → <b>NAME</b> → <b>Icecast</b> → copy the blinking fields below
+  </div>
+
+  <!-- BUTT-like layout (3 rows) -->
+  <div class="grid" style="margin-top:14px;">
+    <!-- Row1 Left: Address -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Address</div>
+        <button id="btnCopyButtHost" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttHost" class="info">-</div>
     </div>
 
-    <!-- BUTT-like layout (3 rows) -->
-    <div class="grid" style="margin-top:14px;">
-
-      <!-- Row1 Left: Address -->
-      <div class="card" style="padding:12px;">
-        <div class="row" style="justify-content:space-between; align-items:center;">
-          <div class="title">Address</div>
-          <button id="btnCopyButtHost" class="btnSmall">Copy</button>
-        </div>
-        <div id="buttHost" class="info">-</div>
+    <!-- Row1 Right: Port -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Port</div>
+        <button id="btnCopyButtPort" class="btnSmall">Copy</button>
       </div>
-
-      <!-- Row1 Right: Port -->
-      <div class="card" style="padding:12px;">
-        <div class="row" style="justify-content:space-between; align-items:center;">
-          <div class="title">Port</div>
-          <button id="btnCopyButtPort" class="btnSmall">Copy</button>
-        </div>
-        <div id="buttPort" class="info">-</div>
-      </div>
-
-      <!-- Row2 Left: Password -->
-      <div class="card" style="padding:12px;">
-        <div class="row" style="justify-content:space-between; align-items:center;">
-          <div class="title">Password</div>
-          <button id="btnCopyButtPass" class="btnSmall">Copy</button>
-        </div>
-        <div id="buttPass" class="info">••••••••</div>
-      </div>
-
-      <!-- Row2 Right: SHOW/HIDE card (右列真ん中) -->
-      <div class="card" id="btnToggleButtPass" style="padding:12px; cursor:pointer; user-select:none;">
-        <div class="row" style="justify-content:center; align-items:center;">
-          <div id="buttPassToggleLabel" class="title" style="text-align:center;">SHOW</div>
-        </div>
-        <div class="info" style="text-align:center; margin-top:6px;">クリックで表示/非表示</div>
-      </div>
-
-      <!-- Row3 Left: Icecast mountpoint -->
-      <div class="card" style="padding:12px;">
-        <div class="row" style="justify-content:space-between; align-items:center;">
-          <div class="title">Icecast mountpoint</div>
-          <button id="btnCopyButtMount" class="btnSmall">Copy</button>
-        </div>
-        <div id="buttMount" class="info">-</div>
-      </div>
-
-      <!-- Row3 Right: Icecast user -->
-      <div class="card" style="padding:12px;">
-        <div class="row" style="justify-content:space-between; align-items:center;">
-          <div class="title">Icecast user</div>
-          <button id="btnCopyButtUser" class="btnSmall">Copy</button>
-        </div>
-        <div id="buttUser" class="info">-</div>
-      </div>
+      <div id="buttPort" class="info">-</div>
     </div>
 
-    <details open style="margin-top:12px;">
-      <summary>BUTTの設定手順（ここだけ見ればOK）</summary>
-      <div class="info" style="margin-top:8px; line-height:1.9;">
-        1) BUTT → Settings → Server → Type: <b>Icecast</b><br/>
-        2) Address / Port / Mount / User / Password を ARCからコピペ<br/>
-        3) SSL/TLS は <b>OFF</b><br/>
-        4) Save → Connect
+    <!-- Row2 Left: Password -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Password</div>
+        <button id="btnCopyButtPass" class="btnSmall">Copy</button>
       </div>
-    </details>
-  </div> <!-- /cardButt -->
+      <div id="buttPass" class="info">••••••••</div>
+    </div>
+
+    <!-- Row2 Right: SHOW/HIDE -->
+    <div class="card" id="btnToggleButtPass" style="padding:12px; cursor:pointer; user-select:none;">
+      <div class="row" style="justify-content:center; align-items:center;">
+        <div id="buttPassToggleLabel" class="title" style="text-align:center;">SHOW</div>
+      </div>
+      <div class="info" style="text-align:center; margin-top:6px;">Click to show/hide</div>
+    </div>
+
+    <!-- Row3 Left: mount -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Icecast mountpoint</div>
+        <button id="btnCopyButtMount" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttMount" class="info">-</div>
+    </div>
+
+    <!-- Row3 Right: user -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Icecast user</div>
+        <button id="btnCopyButtUser" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttUser" class="info">-</div>
+    </div>
+  </div>
+
+  <details open style="margin-top:12px;">
+    <summary>Quick steps (only this section is enough)</summary>
+    <div class="info" style="margin-top:8px; line-height:1.9;">
+      1) BUTT → Settings → Server → Type: <b>Icecast</b><br/>
+      2) Copy Address / Port / Mount / User / Password from ARC<br/>
+      3) SSL/TLS: <b>OFF</b><br/>
+      4) Save → Connect
+    </div>
+  </details>
+</div>
+
 </div> <!-- /buttTopArea -->
 
     <!-- 放送中/停止中（大表示） -->
@@ -227,32 +312,84 @@
     </div>
 
     <!-- 公開設定（初回セットアップ） -->
-    <div class="card">
-      <div class="title">公開設定（初回セットアップ）</div>
 
-      <div class="row">
-        <div style="min-width:110px">局名</div>
-        <input id="stationName" type="text" placeholder="例：あすラジ" style="flex:1" />
+<!-- 公開設定（初回セットアップ） -->
+<div class="card">
+  <div class="title">公開設定（初回セットアップ）</div>
+
+<!-- Public setup card (onboarding target) -->
+<div id="publicSetupInputs" class="card setupBlink" style="margin-top:10px;">
+
+  <div class="row" style="margin-bottom:14px;">
+    <div style="min-width:140px;">Station Name</div>
+    <div style="flex:1;">
+      <input id="stationName" type="text" placeholder="Example Radio" style="width:100%;" />
+      <div class="hint">
+        This name will appear on your public player page.
       </div>
-
-      <div class="row">
-        <div style="min-width:110px">公開slug</div>
-        <input id="publicSlug" type="text" placeholder="例：shinjo-asuradio" style="flex:1" />
-<input id="publicBaseUrl" type="text" placeholder="例：https://asuradiocontrol.live" style="flex:1" />    
+    </div>
   </div>
 
-      <div class="info">
-        公開URLは <code>/s/&lt;slug&gt;/listen</code> になります（英小文字・数字・ハイフン推奨）
+  <div class="row" style="margin-bottom:14px;">
+    <div style="min-width:140px;">Public Link Name</div>
+    <div style="flex:1;">
+      <input id="publicSlug" type="text" placeholder="yourstation" style="width:100%;" />
+      <div class="hint">
+        This becomes part of your listening link.<br/>
+        Example: asuradiocontrol.live/s/yourstation
       </div>
+    </div>
+  </div>
 
-      <div class="btns">
-        <button id="btnSaveSetup">設定を保存</button>
-        <button id="btnCopyPublicListen">公開URLをコピー</button>
-        <button id="btnCopyLanListen">LAN内URLをコピー</button>
-        <button id="btnCopyPublicEmbed">公開URL埋め込みコードをコピー</button>
+  <div class="row" style="margin-bottom:14px;">
+    <div style="min-width:140px;">Public Address</div>
+    <div style="flex:1;">
+      <input id="publicBaseUrl" type="text" placeholder="https://asuradiocontrol.live" style="width:100%;" />
+      <div class="hint">
+        Main hosting address for your station.
       </div>
+    </div>
+  </div>
 
-    <!-- 接続チェック（トラブルシューティング） -->
+  <div class="row" style="margin-top:16px;">
+    <div style="min-width:140px;">Your public link:</div>
+    <div style="flex:1;">
+      <div id="publicLinkPreview" style="
+        padding:10px 14px;
+        border-radius:12px;
+        background:rgba(255,255,255,0.06);
+        font-family:monospace;
+        font-size:14px;
+        word-break:break-all;
+      ">
+        https://asuradiocontrol.live/s/yourstation
+      </div>
+    </div>
+  </div>
+
+  <!-- onboarding debug (visible without DevTools) -->
+  <div id="onbDebugRow" style="margin-top:10px; display:flex; gap:8px; align-items:center; justify-content:space-between;">
+    <div id="onbDebugText" style="font-size:12px; opacity:0.8; word-break:break-all;">
+      Onboarding: stage=? butt_once=? pub_once=?
+    </div>
+    <button id="btnGuideReset" type="button">Guide Reset</button>
+  </div>
+
+</div>
+
+  <div class="info">
+    公開URLは <code>/s/&lt;slug&gt;/listen</code> になります（英小文字・数字・ハイフン推奨）
+  </div>
+
+  <div class="btns">
+    <button id="btnSaveSetup">設定を保存</button>
+    <button id="btnCopyPublicListen">公開URLをコピー</button>
+    <button id="btnCopyLanListen">LAN内URLをコピー</button>
+    <button id="btnCopyPublicEmbed">公開URL埋め込みコードをコピー</button>
+  </div>
+</div>
+
+  <!-- 接続チェック…（以下そのまま） -->
     <div class="card">
       <div class="title">接続チェック（どこで止まってるか一目で分かる）</div>
       <div class="info">緑=OK / 黄=接続なし（放送してないだけ） / 赤=エラー</div>

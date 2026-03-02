@@ -600,6 +600,105 @@ function bootButtCard(){
 }
 // ===== /BUTT Card =====
 
+// ===== BEGIN: Minimal onboarding (blink + visible status + reset) =====
+const ONB_KEYS = {
+  stage: "arc_onboarding_stage",
+  buttOnce: "arc_onboarding_butt_connected_once",
+  pubOnce: "arc_onboarding_publish_saved_once",
+};
+const PUBLISH_IDS = ["publicSetupInputs"]; // card only
+
+function lsGet(k, fallback = "") {
+  try { return localStorage.getItem(k) ?? fallback; } catch (_) { return fallback; }
+}
+function lsSet(k, v) { try { localStorage.setItem(k, String(v)); } catch (_) {} }
+function lsDel(k) { try { localStorage.removeItem(k); } catch (_) {} }
+
+function getOnbStage() { return lsGet(ONB_KEYS.stage, "1") || "1"; }
+function setOnbStage(v) { lsSet(ONB_KEYS.stage, v); }
+
+function hasButtConnectedOnce() { return lsGet(ONB_KEYS.buttOnce, "0") === "1"; }
+function markButtConnectedOnce() { lsSet(ONB_KEYS.buttOnce, "1"); }
+
+function hasPublishSavedOnce() { return lsGet(ONB_KEYS.pubOnce, "0") === "1"; }
+function markPublishSavedOnce() { lsSet(ONB_KEYS.pubOnce, "1"); }
+
+function blinkOn(id){
+  const n = document.getElementById(id);
+  if(!n) return;
+
+  // 強い点滅（arcBlinkYellowStrong）
+  n.classList.add("arc-blink-yellow");
+
+  // もし過去の別方式が残っていたら消す
+  n.classList.remove("is-blinking");
+  n.style.animation = "";
+}
+
+function blinkOff(id){
+  const n = document.getElementById(id);
+  if(!n) return;
+
+  n.classList.remove("arc-blink-yellow");
+  n.classList.remove("is-blinking");
+  n.style.animation = "";
+}
+
+function renderOnbDebug() {
+  const n = document.getElementById("onbDebugText");
+  if (!n) return;
+
+  const pub = document.getElementById("publicSetupInputs");
+  const cls = pub ? pub.className : "none";
+  let anim = "none";
+  try {
+    if (pub) {
+      const cs = getComputedStyle(pub);
+      anim = (cs.animation && cs.animation !== "none") ? cs.animation : "none";
+    }
+  } catch (_) {}
+
+  n.textContent =
+    `Onboarding: stage=${getOnbStage()} butt_once=${hasButtConnectedOnce()?1:0} pub_once=${hasPublishSavedOnce()?1:0}` +
+    ` | pubClass=${cls}` +
+    ` | pubAnim=${anim}`;
+}
+
+function applyOnboardingHighlights() {
+  // まずデバッグ更新（ここはそのまま）
+  renderOnbDebug();
+
+  // 対象カード（publicSetupInputs）だけを強制的に操作する
+  const id = "publicSetupInputs";
+  const n = document.getElementById(id);
+  if (!n) return;
+
+  // ★強い点滅に統一：arc-blink-yellow を直付け
+  // ついでに他方式を消す（混在防止）
+  const shouldBlink = !hasPublishSavedOnce();
+
+  // 常にクリアしてから付ける（どこかで外されても次tickで戻る）
+  n.classList.remove("is-blinking");
+  n.classList.remove("setupBlink"); // ベースはHTMLにあるが、見た目比較のため一旦外す
+  n.classList.remove("arc-blink-yellow");
+  n.style.animation = "";
+
+  if (shouldBlink) {
+    n.classList.add("arc-blink-yellow"); // ←これが強い点滅
+  } else {
+    // 何もしない（点滅OFF）
+  }
+
+  // デバッグに「今ついてるclass/animation」を上書き表示（確定ログ）
+  try{
+    const cs = getComputedStyle(n);
+    const anim = (cs.animation && cs.animation !== "none") ? cs.animation : "none";
+    const dbg = document.getElementById("onbDebugText");
+    if (dbg) dbg.textContent += ` | AFTER pubClass=${n.className} | AFTER pubAnim=${anim}`;
+  }catch(_){}
+}
+// ===== END: Minimal onboarding (blink + visible status + reset) =====
+
 window.addEventListener("DOMContentLoaded", async () => {
   if (window.__asuBooted) return;
   window.__asuBooted = true;
@@ -617,6 +716,22 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   await tick();
   window.__asuRefreshTimer = setInterval(tick, 2000);
+
+// ===== BEGIN: onboarding debug + guide reset wiring =====
+applyOnboardingHighlights();
+
+const btnGuideReset = document.getElementById("btnGuideReset");
+if (btnGuideReset) {
+  btnGuideReset.addEventListener("click", () => {
+    lsDel(ONB_KEYS.stage);
+    lsDel(ONB_KEYS.buttOnce);
+    lsDel(ONB_KEYS.pubOnce);
+    setOnbStage("1");
+    applyOnboardingHighlights();
+  });
+}
+// ===== END: onboarding debug + guide reset wiring =====
+
 });
 let __buttCardAutoClosed = false;
 // ===== Flow troubleshooting (BUTT → Icecast → Nginx → Listener) =====
