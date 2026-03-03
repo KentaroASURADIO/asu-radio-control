@@ -1,4 +1,4 @@
-const tunnelManager = require("./tunnel_manager");
+﻿const tunnelManager = require("./tunnel_manager");
 let CURRENT_CONFIG = null;
 
 const http = require("http");
@@ -59,7 +59,7 @@ const fs = require("fs");
 const { spawn } = require("child_process");
 const axios = require("axios");
 const keytar = require("keytar");
-// ★ secrets (Icecast passwords)
+// 笘・secrets (Icecast passwords)
 const SECRET_SERVICE = "AsuRadioControl";
 
 function genPassword(len = 20) {
@@ -77,7 +77,7 @@ async function getOrCreateSecret(accountKey) {
     await keytar.setPassword(SECRET_SERVICE, accountKey, p);
     return p;
   } catch (e) {
-    // keytar不可でも動作は止めない（ただし再起動で変わる）
+    // keytar荳榊庄縺ｧ繧ょ虚菴懊・豁｢繧√↑縺・ｼ医◆縺縺怜・襍ｷ蜍輔〒螟峨ｏ繧具ｼ・
     return genPassword(20);
   }
 }
@@ -194,7 +194,7 @@ function ymdLocal(d=new Date()){
   return `${yyyy}-${mm}-${dd}`;
 }
 
-// ★今回確定：runtime/logs/access.log
+// 笘・ｻ雁屓遒ｺ螳夲ｼ嗷untime/logs/access.log
 function nginxAccessLogPath(){
   const runtimeDir = getRuntimeDir();
   return path.join(runtimeDir, "nginx", "logs", "stream_access.log");
@@ -214,7 +214,7 @@ function arcIsoMs(line){
   return Number.isFinite(t) ? t : 0;
 }
 
-// access.log を前回読了位置から増分だけ読み、/asuradio 成功(200/206)の行数を数える
+// access.log 繧貞燕蝗櫁ｪｭ莠・ｽ咲ｽｮ縺九ｉ蠅怜・縺縺題ｪｭ縺ｿ縲・asuradio 謌仙粥(200/206)縺ｮ陦梧焚繧呈焚縺医ｋ
 function scanAsuradioAccessIncrement(){
   const p = nginxAccessLogPath();
   if(!fs.existsSync(p)) return 0;
@@ -222,7 +222,7 @@ function scanAsuradioAccessIncrement(){
   const st = readTotalAccessState();
   const size = fs.statSync(p).size;
 
-  // log truncate/rotate 対策
+  // log truncate/rotate 蟇ｾ遲・
   let start = Number(st.lastByte || 0);
   if(!Number.isFinite(start) || start < 0) start = 0;
   if(size < start) start = 0;
@@ -237,19 +237,19 @@ function scanAsuradioAccessIncrement(){
 let inc = 0;
 const lines = txt.split("\n");
 
-// 30秒丸め（同一端末の連打＆iPhone2本吸収）
+// 30遘剃ｸｸ繧・ｼ亥酔荳遶ｯ譛ｫ縺ｮ騾｣謇難ｼ・Phone2譛ｬ蜷ｸ蜿趣ｼ・
 const WINDOW_MS = 30_000;
 
-// stateに lastSeen を持たせる（永続化される前提）
+// state縺ｫ lastSeen 繧呈戟縺溘○繧具ｼ域ｰｸ邯壼喧縺輔ｌ繧句燕謠撰ｼ・
 if(!st.lastSeen || typeof st.lastSeen !== "object") st.lastSeen = {};
 
 for(const line of lines){
 
-  // arc_stream形式: st=200 req="GET /asuradio HTTP/1.1"
+  // arc_stream蠖｢蠑・ st=200 req="GET /asuradio HTTP/1.1"
   if(!line.includes('req="GET /asuradio ')) continue;
   if(!(line.includes(' st=200 ') || line.includes(' st=206 '))) continue;
 
-  const cfip = arcPick(line, "cfip"); // 実クライアントIP（あなたのログで取れてる）
+  const cfip = arcPick(line, "cfip"); // 螳溘け繝ｩ繧､繧｢繝ｳ繝・P・医≠縺ｪ縺溘・繝ｭ繧ｰ縺ｧ蜿悶ｌ縺ｦ繧具ｼ・
   const ua   = arcPick(line, "ua");
   const key  = String(cfip || "-") + "|" + String(ua || "-");
 
@@ -262,7 +262,7 @@ for(const line of lines){
   inc++;
 }
 
-    // 読了位置更新（巨大ログ再走査を防ぐ）
+    // 隱ｭ莠・ｽ咲ｽｮ譖ｴ譁ｰ・亥ｷｨ螟ｧ繝ｭ繧ｰ蜀崎ｵｰ譟ｻ繧帝亟縺撰ｼ・
     st.lastByte = size;
     writeTotalAccessState(st);
 
@@ -272,7 +272,7 @@ for(const line of lines){
   }
 }
 
-// 日中：pending に貯める（UIは dailyTotal だけを見る）
+// 譌･荳ｭ・嗔ending 縺ｫ雋ｯ繧√ｋ・・I縺ｯ dailyTotal 縺縺代ｒ隕九ｋ・・
 function bumpPendingTotalAccess(){
   const inc = scanAsuradioAccessIncrement();
   if(!inc) return;
@@ -282,15 +282,15 @@ function bumpPendingTotalAccess(){
   writeTotalAccessState(st);
 }
 
-// 00:00：pending を total に確定反映（1日1回だけ）
+// 00:00・嗔ending 繧・total 縺ｫ遒ｺ螳壼渚譏・・譌･1蝗槭□縺托ｼ・
 function finalizeDailyTotalAccess(){
-  // 直前の増分も拾う
+  // 逶ｴ蜑阪・蠅怜・繧よ鏡縺・
   bumpPendingTotalAccess();
 
   const st = readTotalAccessState();
   const today = ymdLocal(new Date());
 
-  // すでに今日の確定が済んでいれば何もしない
+  // 縺吶〒縺ｫ莉頑律縺ｮ遒ｺ螳壹′貂医ｓ縺ｧ縺・ｌ縺ｰ菴輔ｂ縺励↑縺・
   if (st.dailyDate === today) return;
 
   st.total = Number(st.total || 0) + Number(st.pending || 0);
@@ -302,7 +302,7 @@ function finalizeDailyTotalAccess(){
 function scheduleDailyTotalAccessUpdate(){
   const now = new Date();
   const next = new Date(now);
-  // 次の 00:00（=今日の24:00）
+  // 谺｡縺ｮ 00:00・・莉頑律縺ｮ24:00・・
   next.setHours(24,0,0,0);
   const ms = next.getTime() - now.getTime();
 
@@ -327,8 +327,8 @@ let httpsRestartStreak = 0;
 let lastNotifyIceAt = 0;
 let lastNotifyHttpsAt = 0;
 
-const MAX_BACKOFF_MS = 5 * 60 * 1000;     // 最大5分
-const NOTIFY_GAP_MS  = 60 * 1000;         // 通知は最短でも60秒に1回
+const MAX_BACKOFF_MS = 5 * 60 * 1000;     // 譛螟ｧ5蛻・
+const NOTIFY_GAP_MS  = 60 * 1000;         // 騾夂衍縺ｯ譛遏ｭ縺ｧ繧・0遘偵↓1蝗・
 
 function terminateChild(child) {
   if (!child) return;
@@ -348,13 +348,13 @@ function probeStreamOnce(url, timeoutMs) {
         port: u.port,
         path: u.pathname + (u.search || ""),
         method: "GET",
-        headers: { Range: "bytes=0-0" }, // 先頭1バイトで即判定を狙う
-        rejectUnauthorized: false, // curl -k 相当（ローカル自己署名対策）
+        headers: { Range: "bytes=0-0" }, // 蜈磯ｭ1繝舌う繝医〒蜊ｳ蛻､螳壹ｒ迢吶≧
+        rejectUnauthorized: false, // curl -k 逶ｸ蠖難ｼ医Ο繝ｼ繧ｫ繝ｫ閾ｪ蟾ｱ鄂ｲ蜷榊ｯｾ遲厄ｼ・
       },
       (res) => {
         const code = res.statusCode || 0;
 
-        // 200/206 を成功扱い（ストリームは206になりがち）
+        // 200/206 繧呈・蜉滓桶縺・ｼ医せ繝医Μ繝ｼ繝縺ｯ206縺ｫ縺ｪ繧翫′縺｡・・
         if (code === 200 || code === 206) {
           let done = false;
           res.once("data", () => {
@@ -365,7 +365,7 @@ function probeStreamOnce(url, timeoutMs) {
             resolve({ ok: true, code });
           });
 
-          // データが来ない場合もあるので保険
+          // 繝・・繧ｿ縺梧擂縺ｪ縺・ｴ蜷医ｂ縺ゅｋ縺ｮ縺ｧ菫晞匱
           res.once("end", () => resolve({ ok: true, code }));
           return;
         }
@@ -393,7 +393,7 @@ async function restartTunnelBestEffort() {
 }
 
 function startWatchdog(runtimeDir, iceConf, ngxConf) {
-  if (wdTimer) return; // 二重起動防止
+  if (wdTimer) return; // 莠碁㍾襍ｷ蜍暮亟豁｢
   console.log("[watchdog] start");
 
   let inTick = false;
@@ -402,8 +402,8 @@ function startWatchdog(runtimeDir, iceConf, ngxConf) {
 let lastNotifyIceAt = 0;
 let lastNotifyHttpsAt = 0;
 
-  const FAIL_THRESHOLD = 2;      // 2回連続で失敗したら復旧動作
-  const COOLDOWN_MS = 10_000;    // 再起動後しばらく触らない
+  const FAIL_THRESHOLD = 2;      // 2蝗樣｣邯壹〒螟ｱ謨励＠縺溘ｉ蠕ｩ譌ｧ蜍穂ｽ・
+  const COOLDOWN_MS = 10_000;    // 蜀崎ｵｷ蜍募ｾ後＠縺ｰ繧峨￥隗ｦ繧峨↑縺・
 
   function headOk(url, timeoutMs = 900) {
     return new Promise((resolve) => {
@@ -418,11 +418,11 @@ let lastNotifyHttpsAt = 0;
             path: u.pathname + u.search,
             method: "HEAD",
             timeout: timeoutMs,
-            rejectUnauthorized: false, // https://127.0.0.1 用
+            rejectUnauthorized: false, // https://127.0.0.1 逕ｨ
           },
           (res) => {
             const code = res.statusCode || 0;
-            // Icecastは 200/206 が正常域、healthz は 200
+            // Icecast縺ｯ 200/206 縺梧ｭ｣蟶ｸ蝓溘”ealthz 縺ｯ 200
             res.resume();
             resolve(code === 200 || code === 206 || code === 302);
           }
@@ -449,7 +449,7 @@ let lastNotifyHttpsAt = 0;
       const icePort   = ports.icecast    || 8000;
       const httpsPort = ports.nginxHttps || 8443;
 
-      // cooldown中は“観測だけ”して終わる
+      // cooldown荳ｭ縺ｯ窶懆ｦｳ貂ｬ縺縺鯛昴＠縺ｦ邨ゅｏ繧・
       const now = Date.now();
 
       // --- health check (HTTP) ---
@@ -528,7 +528,7 @@ if (
 }
 
 function resPath(...p) {
-  // 開発中: プロジェクト直下 / パッケージ後: resources/
+  // 髢狗匱荳ｭ: 繝励Ο繧ｸ繧ｧ繧ｯ繝育峩荳・/ 繝代ャ繧ｱ繝ｼ繧ｸ蠕・ resources/
   const base = app.isPackaged ? process.resourcesPath : __dirname;
   return path.join(base, ...p);
 }
@@ -537,10 +537,19 @@ function ensureDir(p) {
   fs.mkdirSync(p, { recursive: true });
 }
 
+const toNginxPath = (p) => String(p ?? "").replace(/\\/g, "/");
+
 function writeFromTemplate(templateFile, outFile, view) {
   const tpl = fs.readFileSync(templateFile, "utf8");
   const rendered = Mustache.render(tpl, view);
-  fs.writeFileSync(outFile, rendered, "utf8");
+  // normalize (Windows-safe): no BOM, stable newlines
+  const renderedNorm = String(rendered ?? "")
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
+
+  // Write as UTF-8 *without BOM* (critical for nginx on Windows)
+  fs.writeFileSync(outFile, renderedNorm, { encoding: "utf8" });
 }
 
 function isProcessAlive(proc) {
@@ -589,8 +598,8 @@ async function checkIcecast(host = "127.0.0.1", port = 8000) {
 }
 
 async function checkNginxStream(host = "127.0.0.1", port = 8080) {
-  // NOTE: ストリーム(/asuradio)をヘルスチェックに使うと接続数を食い潰す。
-  //       Nginxの生存は軽量な /healthz で確認する。
+  // NOTE: 繧ｹ繝医Μ繝ｼ繝(/asuradio)繧偵・繝ｫ繧ｹ繝√ぉ繝・け縺ｫ菴ｿ縺・→謗･邯壽焚繧帝｣溘＞貎ｰ縺吶・
+  //       Nginx縺ｮ逕溷ｭ倥・霆ｽ驥上↑ /healthz 縺ｧ遒ｺ隱阪☆繧九・
   const url = `http://${host}:${port}/healthz`;
   try {
     const r = await httpGetText(url, 800);
@@ -626,7 +635,7 @@ function killProcessGroup(pid, signal = "SIGTERM") {
 // =========================
 
 function getRuntimeDir() {
-  // userData配下に展開して動かす（書き込みOK & 安定）
+  // userData驟堺ｸ九↓螻暮幕縺励※蜍輔°縺呻ｼ域嶌縺崎ｾｼ縺ｿOK & 螳牙ｮ夲ｼ・
   const base = path.join(app.getPath("userData"), "runtime");
   ensureDir(base);
   ensureDir(path.join(base, "logs"));
@@ -653,7 +662,7 @@ function acquireLockOrExit() {
   const lockPath = getLockPath();
   const me = { pid: process.pid, startedAt: Date.now() };
 
-  // 既存ロックがあればチェック
+  // 譌｢蟄倥Ο繝・け縺後≠繧後・繝√ぉ繝・け
   if (fs.existsSync(lockPath)) {
     try {
       const old = JSON.parse(fs.readFileSync(lockPath, "utf-8"));
@@ -670,7 +679,7 @@ function acquireLockOrExit() {
     }
   }
 
-  // 原子的に作る（wx）
+  // 蜴溷ｭ千噪縺ｫ菴懊ｋ・・x・・
   try {
     const fd = fs.openSync(lockPath, "wx");
     fs.writeFileSync(fd, JSON.stringify(me, null, 2));
@@ -704,7 +713,7 @@ function copyDirRecursiveIfMissing(src, dst) {
   }
 }
 function copyBundledBinariesIfNeeded(runtimeDir) {
-  // bundled 実体は resources/bundled にある想定（開発中は ./bundled）
+  // bundled 螳滉ｽ薙・ resources/bundled 縺ｫ縺ゅｋ諠ｳ螳夲ｼ磯幕逋ｺ荳ｭ縺ｯ ./bundled・・
   const bundledNginx = resPath("bundled", "nginx", "nginx");
   const bundledIce = resPath("bundled", "icecast", "icecast");
 
@@ -720,7 +729,7 @@ function copyBundledBinariesIfNeeded(runtimeDir) {
     fs.chmodSync(outIce, 0o755);
   }
 
-  // --- icecast web/admin assets (status-json.xsl など) ---
+  // --- icecast web/admin assets (status-json.xsl 縺ｪ縺ｩ) ---
   const srcWeb = resPath("templates", "icecast", "web");
   const srcAdmin = resPath("templates", "icecast", "admin");
   const dstWeb = path.join(runtimeDir, "web");
@@ -729,12 +738,56 @@ function copyBundledBinariesIfNeeded(runtimeDir) {
   copyDirRecursiveIfMissing(srcAdmin, dstAdmin);
 }
 
-async function renderConfigsIfNeeded(runtimeDir) {
-  const iceConf = path.join(runtimeDir, "icecast", "icecast.xml");
+function isoNow() { return new Date().toISOString(); }
+function addDaysISO(iso, days){
+  const d = iso ? new Date(iso) : new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString();
+}
+function isTrialActive(billing){
+  try{
+    const e = billing?.trial?.endsAt;
+    if (!e) return false;
+    return Date.now() < new Date(e).getTime();
+  }catch(_){ return false; }
+}
+function ensureTrialInitialized(cfg){
+  const b = cfg.billing || (cfg.billing = {});
+  const t = b.trial || (b.trial = {});
+  if (!t.startedAt){
+    t.startedAt = isoNow();
+    t.endsAt = addDaysISO(t.startedAt, 30);
+  }
+}
+function calcMarketPriceJPY(adoptionCount){
+  const n = Number(adoptionCount || 0) || 0;
+  if (n >= 300) return 22000;
+  if (n >= 250) return 20000;
+  if (n >= 200) return 18000;
+  if (n >= 150) return 16000;
+  if (n >= 100) return 14000;
+  if (n >= 50)  return 12000;
+  return 10000;
+}
+function shouldBlockPublic(cfg){
+  const publicEnabled = !!cfg?.network?.publicAccess?.enabled;
+  if (!publicEnabled) return false;
+
+  if (!cfg.billing?.trial?.startedAt || !cfg.billing?.trial?.endsAt){
+    ensureTrialInitialized(cfg);
+  }
+  if (isTrialActive(cfg.billing)) return false;
+
+  // trial終了後：active 以外はブロック
+  return (cfg.billing?.status !== "active");
+}
+
+async function renderConfigsIfNeeded(runtimeDir, appConfig) {
+const iceConf = path.join(runtimeDir, "icecast", "icecast.xml");
   const ngxConf = path.join(runtimeDir, "nginx", "nginx.conf");
 
   if (!fs.existsSync(iceConf) || process.env.FORCE_REGEN === "1") {
-    // ★ 初回だけ生成 → 以後固定（keytar）
+    // 笘・蛻晏屓縺縺醍函謌・竊・莉･蠕悟崋螳夲ｼ・eytar・・
     const srcPass = await getOrCreateSecret("icecast_source_password");
     const relayPass = await getOrCreateSecret("icecast_relay_password");
     const adminPass = await getOrCreateSecret("icecast_admin_password");
@@ -743,29 +796,36 @@ async function renderConfigsIfNeeded(runtimeDir) {
       resPath("templates", "icecast", "icecast.xml"),
       iceConf,
       {
-        DATA_DIR: runtimeDir,
+DATA_DIR: toNginxPath(runtimeDir),
         ICECAST_PORT: 8000,
         HOSTNAME: "127.0.0.1",
         SOURCE_USER: "source",
-        SOURCE_PASSWORD: srcPass,   // ★
-        RELAY_PASSWORD: relayPass,  // ★
+        SOURCE_PASSWORD: srcPass,   // 笘・
+        RELAY_PASSWORD: relayPass,  // 笘・
         ADMIN_USER: "admin",
-        ADMIN_PASSWORD: adminPass,  // ★
+        ADMIN_PASSWORD: adminPass,  // 笘・
       }
     );
   }
 
-  if (!fs.existsSync(ngxConf) || process.env.FORCE_REGEN === "1") {
+    if (!fs.existsSync(ngxConf) || process.env.FORCE_REGEN === "1") {
+    // marketPriceJPY を adoptionCount から更新（Phase表）
+    try {
+      const b = appConfig.billing || (appConfig.billing = {});
+      b.marketPriceJPY = calcMarketPriceJPY(b.adoptionCount);
+    } catch (_) {}
+
     writeFromTemplate(
       resPath("templates", "nginx", "nginx.conf"),
       ngxConf,
       {
-        DATA_DIR: runtimeDir,
+        publicGateEnabled: shouldBlockPublic(appConfig),
+        DATA_DIR: toNginxPath(runtimeDir),
         ICECAST_PORT: 8000,
-        NGINX_HTTP_PORT: 8080, // 初期は権限不要の8080（80/443は後で）
+        NGINX_HTTP_PORT: 8080, // 蛻晄悄縺ｯ讓ｩ髯蝉ｸ崎ｦ√・8080・・0/443縺ｯ蠕後〒・・
         NGINX_HTTPS_PORT: 8443,
-        SSL_CERT: path.join(runtimeDir, "ssl", "dev.crt"),
-        SSL_KEY: path.join(runtimeDir, "ssl", "dev.key"),
+           SSL_CERT: toNginxPath(path.join(runtimeDir, "ssl", "dev.crt")),
+        SSL_KEY:  toNginxPath(path.join(runtimeDir, "ssl", "dev.key")),
       }
     );
   }
@@ -783,7 +843,7 @@ icecastProc = spawn(bin, ["-c", iceConf], {
   cwd: path.join(runtimeDir, "icecast"),
   stdio: ["ignore", "pipe", "pipe"],
   detached: false,
-});  
+});
 
   icecastProc.stdout.on("data", (d) => {
     console.log("[icecast]", d.toString());
@@ -808,11 +868,11 @@ function startNginx(runtimeDir, ngxConf) {
   const errLogDir = path.join(runtimeDir, "logs");
   const errLog = path.join(errLogDir, "nginx_error.log");
 
-  // ★ ここが重要：必ずディレクトリを作る
+  // 笘・縺薙％縺碁㍾隕・ｼ壼ｿ・★繝・ぅ繝ｬ繧ｯ繝医Μ繧剃ｽ懊ｋ
   ensureDir(prefix);
   ensureDir(errLogDir);
 
-  // ★ mime.types を必ずコピー
+  // 笘・mime.types 繧貞ｿ・★繧ｳ繝斐・
   const mimeSrc = resPath("templates", "nginx", "mime.types");
   const mimeDst = path.join(prefix, "mime.types");
   if (!fs.existsSync(mimeDst)) {
@@ -828,7 +888,7 @@ function startNginx(runtimeDir, ngxConf) {
   nginxProc.stderr.on("data", d => console.error("[nginx]", d.toString()));
   nginxProc.on("exit", (code, signal) => {
     console.error("Nginx exited", { code, signal });
-    nginxProc = null; // ★外部kill/異常終了後に復旧できるように
+    nginxProc = null; // 笘・､夜Κkill/逡ｰ蟶ｸ邨ゆｺ・ｾ後↓蠕ｩ譌ｧ縺ｧ縺阪ｋ繧医≧縺ｫ
   });
 }
 
@@ -949,7 +1009,7 @@ ipcMain.handle("asu:get-status", async () => {
   const httpUrl = `http://127.0.0.1:${httpPort}/asuradio`;
   const httpsUrl = `https://127.0.0.1:${httpsPort}/asuradio`;
 
-  // ===== status-json から ON AIR / listeners を取る（/asuradio は叩かない）=====
+  // ===== status-json 縺九ｉ ON AIR / listeners 繧貞叙繧具ｼ・asuradio 縺ｯ蜿ｩ縺九↑縺・ｼ・====
   async function getIceStatsSafe() {
     try {
       const r = await httpGetText(`http://127.0.0.1:${icePort}/status-json.xsl`, 1000);
@@ -961,7 +1021,7 @@ ipcMain.handle("asu:get-status", async () => {
     }
   }
 
-  // ===== nginx /healthz を HEAD で軽量チェック（接続は必ず閉じる）=====
+  // ===== nginx /healthz 繧・HEAD 縺ｧ霆ｽ驥上メ繧ｧ繝・け・域磁邯壹・蠢・★髢峨§繧具ｼ・====
   async function headOkClose(url, timeoutMs = 900) {
     return new Promise((resolve) => {
       let done = false;
@@ -982,7 +1042,7 @@ ipcMain.handle("asu:get-status", async () => {
           timeout: timeoutMs,
           rejectUnauthorized: false,
         }, (res) => {
-          // 念のため即クローズ方向へ
+          // 蠢ｵ縺ｮ縺溘ａ蜊ｳ繧ｯ繝ｭ繝ｼ繧ｺ譁ｹ蜷代∈
           try { res.resume(); } catch (_) {}
           try { res.destroy(); } catch (_) {}
           finish(res.statusCode === 200);
@@ -1012,7 +1072,7 @@ if (!iceUp) {
   out.icecast.live = false;
   out.icecast.listeners = 0;
 } else {
-  // /asuradio は叩かない。status-json.xsl だけ見る。
+  // /asuradio 縺ｯ蜿ｩ縺九↑縺・Ｔtatus-json.xsl 縺縺題ｦ九ｋ縲・
   let j = null;
 
   try {
@@ -1049,13 +1109,13 @@ if (!iceUp) {
 
   const src = j?.icestats?.source ?? null;
 
-  // sourceが配列/単体どっちでも「存在」してればON AIR
+  // source縺碁・蛻・蜊倅ｽ薙←縺｣縺｡縺ｧ繧ゅ悟ｭ伜惠縲阪＠縺ｦ繧後・ON AIR
   const hasSource = Array.isArray(src) ? src.length > 0 : !!src;
 
   out.icecast.live = !!hasSource;
   out.icecast.msg = hasSource ? "ON AIR" : "up (no source)";
 
-  // listeners（/asuradio を優先して拾う。無ければ 0）
+  // listeners・・asuradio 繧貞━蜈医＠縺ｦ諡ｾ縺・ら┌縺代ｌ縺ｰ 0・・
   let listeners = 0;
   try {
     const pick = Array.isArray(src)
@@ -1099,7 +1159,7 @@ if (!iceUp) {
   }
   // ---- Total Access (daily snapshot) ----
   try{
-    // 日中は増分を pending に貯めるだけ（表示は日次確定値）
+    // 譌･荳ｭ縺ｯ蠅怜・繧・pending 縺ｫ雋ｯ繧√ｋ縺縺托ｼ郁｡ｨ遉ｺ縺ｯ譌･谺｡遒ｺ螳壼､・・
     bumpPendingTotalAccess();
 
     const ta = readTotalAccessState();
@@ -1133,15 +1193,15 @@ globalThis.__MAIN_WIN__ = win;
 await win.loadFile("index.html");
 }
 
-// -------- 起動フロー --------
+// -------- 襍ｷ蜍輔ヵ繝ｭ繝ｼ --------
 app.whenReady().then(async() => {
   if (!acquireLockOrExit()) return;
-  // Total Access: 起動時キャッチアップ + 00:00更新スケジュール
+  // Total Access: 襍ｷ蜍墓凾繧ｭ繝｣繝・メ繧｢繝・・ + 00:00譖ｴ譁ｰ繧ｹ繧ｱ繧ｸ繝･繝ｼ繝ｫ
   try{
     const st = readTotalAccessState();
     const today = ymdLocal(new Date());
     if (st.dailyDate !== today){
-      // 今日の確定値が無ければ起動時に追いつく
+      // 莉頑律縺ｮ遒ｺ螳壼､縺檎┌縺代ｌ縺ｰ襍ｷ蜍墓凾縺ｫ霑ｽ縺・▽縺・
       finalizeDailyTotalAccess();
     }
   }catch(_){}
@@ -1163,7 +1223,7 @@ CURRENT_CONFIG = appConfig;
 
   const runtimeDir = getRuntimeDir();
   copyBundledBinariesIfNeeded(runtimeDir);
-  const { iceConf, ngxConf } = await renderConfigsIfNeeded(runtimeDir);
+  const { iceConf, ngxConf } = await renderConfigsIfNeeded(runtimeDir, appConfig);
   
   try {
     ensureNginxHttps(ngxConf, runtimeDir, appConfig);
@@ -1171,7 +1231,7 @@ CURRENT_CONFIG = appConfig;
     console.error("[nginx] ensure https failed", String(e));
   }
 
-// 起動（最小構成）※二重起動防止つき
+// 襍ｷ蜍包ｼ域怙蟆乗ｧ区・・俄ｻ莠碁㍾襍ｷ蜍暮亟豁｢縺､縺・
 const icePort =
   (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.icecast) || 8000;
 const httpPort =
@@ -1197,9 +1257,9 @@ if (!httpUp || !httpsUp) {
   console.log("[boot] nginx already listening -> skip");
 }
 
-// ---- boot wait (healthz): nginx https /healthz が 200 になるまで待つ ----
+// ---- boot wait (healthz): nginx https /healthz 縺・200 縺ｫ縺ｪ繧九∪縺ｧ蠕・▽ ----
 try {
-  await waitHttpOk(`https://127.0.0.1:${httpsPort}/healthz`, 80, 250, 1200); // 最大20秒
+  await waitHttpOk(`https://127.0.0.1:${httpsPort}/healthz`, 80, 250, 1200); // 譛螟ｧ20遘・
   console.log("[boot] healthz ok");
 } catch (e) {
   console.error("[boot] healthz not ok", String(e));
@@ -1207,13 +1267,13 @@ try {
 
 startWatchdog(runtimeDir, iceConf, ngxConf);
 
-// Tunnelは最後
+// Tunnel縺ｯ譛蠕・
 try { tunnelManager.start(); } catch (e) { console.log("[tunnel] start error", String(e)); }
 
 await createWindow();
 });
 
-// 終了時に止める
+// 邨ゆｺ・凾縺ｫ豁｢繧√ｋ
 app.on("before-quit", () => {
   if (IS_PRIMARY_INSTANCE) stopAll();
   releaseLock();
@@ -1226,6 +1286,25 @@ app.on("window-all-closed", () => {
 });
 
 // ===== Config IPC (PUBLIC: runtime/config.json) =====
+ipcMain.handle("asu:get-billing-info", async () => {
+  const userDataDir = app.getPath("userData");
+  const cfgRes = loadConfig(userDataDir);
+  const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
+  const b = cfg.billing || {};
+
+  // locked price（自己CF 10%OFF適用）
+  let locked = Number(b.priceLockedJPY || 0) || 0;
+  if (locked && b.selfManagedCF) locked = Math.floor(locked * 0.9);
+
+  return {
+    status: b.status || "none",
+    trialEndsAt: b.trial?.endsAt || null,
+    lockedPriceJPY: locked || 0,
+    marketPriceJPY: Number(b.marketPriceJPY || 0) || 0,
+    selfManagedCF: !!b.selfManagedCF,
+  };
+});
+
 ipcMain.handle("asu:get-config", async () => {
   try {
     const userDataDir = app.getPath("userData");
@@ -1239,7 +1318,7 @@ ipcMain.handle("asu:get-config", async () => {
 });
 
 ipcMain.handle("asu:get-butt-info", async () => {
-  const userDataDir = app.getPath("userData"); // ★追加（これだけで直る）
+  const userDataDir = app.getPath("userData"); // 笘・ｿｽ蜉・医％繧後□縺代〒逶ｴ繧具ｼ・
 
   const cfgRes = loadConfig(userDataDir);
   const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
@@ -1249,7 +1328,7 @@ ipcMain.handle("asu:get-butt-info", async () => {
   const mount = String(cfg?.stream?.mount ?? "/asuradio");
   const user = "source";
 
-  const pass = await getOrCreateSecret("icecast_source_password"); // ★ここが重要
+  const pass = await getOrCreateSecret("icecast_source_password"); // 笘・％縺薙′驥崎ｦ・
 
   return { host, port, mount, user, pass };
 });
@@ -1259,7 +1338,7 @@ ipcMain.handle("asu:save-config", async (_ev, nextCfg) => {
     const userDataDir = app.getPath("userData");
     const { DEFAULT_PUBLIC_CONFIG, savePublicConfig } = require("./config");
 
-    // public専用として整形（stationName/slug/baseUrl だけ正とする）
+    // public蟆ら畑縺ｨ縺励※謨ｴ蠖｢・・tationName/slug/baseUrl 縺縺第ｭ｣縺ｨ縺吶ｋ・・
     const merged = { ...DEFAULT_PUBLIC_CONFIG, ...(nextCfg || {}) };
     if (!merged.public) merged.public = { stationName: "", slug: "", baseUrl: "" };
     if (typeof merged.public.stationName !== "string") merged.public.stationName = "";
@@ -1277,7 +1356,7 @@ ipcMain.handle("asu:save-config", async (_ev, nextCfg) => {
 // --- BUTT latest Windows installer (setup.exe only) ---
 ipcMain.handle("asu:get-butt-installer-url", async () => {
 
-  // フォールバック（壊れないための固定）
+  // 繝輔か繝ｼ繝ｫ繝舌ャ繧ｯ・亥｣翫ｌ縺ｪ縺・◆繧√・蝗ｺ螳夲ｼ・
   const pinned = "https://danielnoethen.de/butt/release/1.46.0/butt-1.46.0-setup.exe";
 
   try {
@@ -1294,7 +1373,7 @@ ipcMain.handle("asu:get-butt-installer-url", async () => {
       req.setTimeout(7000, () => req.destroy(new Error("timeout")));
     });
 
-    // setup.exe を抽出
+    // setup.exe 繧呈歓蜃ｺ
     const m = html.match(/https:\/\/danielnoethen\.de\/butt\/release\/(\d+\.\d+\.\d+)\/butt-\1-setup\.exe/i);
 
     if (m && m[0]) {
@@ -1323,7 +1402,7 @@ function parseIcecastStatus(jsonText) {
       return { ok: true, live: false, mount: null, listenUrl: null };
     }
 
-    // ★重要：BUTTが繋がって "source が存在する" ＝放送中として扱う（listeners=0でもON AIR）
+    // 笘・㍾隕・ｼ咤UTT縺檎ｹ九′縺｣縺ｦ "source 縺悟ｭ伜惠縺吶ｋ" ・晄叛騾∽ｸｭ縺ｨ縺励※謇ｱ縺・ｼ・isteners=0縺ｧ繧０N AIR・・
     const live = true;
 
     const listenUrl = typeof src.listenurl === "string" ? src.listenurl : null;
@@ -1370,19 +1449,23 @@ function ensureNginxHttps(ngxConfPath, runtimeDir, appConfig) {
   conf = conf.replace(/ssl_certificate\s*;\s*/g, `ssl_certificate "";\n`);
   conf = conf.replace(/ssl_certificate_key\s*;\s*/g, `ssl_certificate_key "";\n`);
 
-  fs.writeFileSync(ngxConfPath, conf, "utf8");
+      const confNorm = String(conf ?? "")
+        .replace(/^\uFEFF/, "")
+        .replace(/\r\n/g, "\n")
+        .replace(/\r/g, "\n");
+      fs.writeFileSync(ngxConfPath, confNorm, { encoding: "utf8" });
 }
 
 // ---- Tunnel IPC (safe append) ----
 try {
   const { ipcMain, clipboard } = require("electron");
 
-  // 既に登録済みなら二重登録しない
+  // 譌｢縺ｫ逋ｻ骭ｲ貂医∩縺ｪ繧我ｺ碁㍾逋ｻ骭ｲ縺励↑縺・
   if (!ipcMain._asuTunnelRegistered) {
     ipcMain._asuTunnelRegistered = true;
 
     ipcMain.handle("asu:get-tunnel-state", async () => {
-      // tunnel_manager の状態を唯一の真実にする
+      // tunnel_manager 縺ｮ迥ｶ諷九ｒ蜚ｯ荳縺ｮ逵溷ｮ溘↓縺吶ｋ
       return tunnelManager.status();
     });
 
