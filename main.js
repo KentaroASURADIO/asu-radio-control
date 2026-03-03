@@ -321,6 +321,15 @@ const WD_INTERVAL_MS = 30_000;   // 30s
 const WD_TIMEOUT_MS  = 5_000;    // 5s
 const WD_COOLDOWN_MS = 5 * 60_000; // 5min
 
+let iceRestartStreak = 0;
+let httpsRestartStreak = 0;
+
+let lastNotifyIceAt = 0;
+let lastNotifyHttpsAt = 0;
+
+const MAX_BACKOFF_MS = 5 * 60 * 1000;     // 最大5分
+const NOTIFY_GAP_MS  = 60 * 1000;         // 通知は最短でも60秒に1回
+
 function terminateChild(child) {
   if (!child) return;
   try { child.kill("SIGTERM"); } catch (_) {}
@@ -390,6 +399,8 @@ function startWatchdog(runtimeDir, iceConf, ngxConf) {
   let inTick = false;
   let iceFail = 0;
   let httpsFail = 0;
+let lastNotifyIceAt = 0;
+let lastNotifyHttpsAt = 0;
 
   const FAIL_THRESHOLD = 2;      // 2回連続で失敗したら復旧動作
   const COOLDOWN_MS = 10_000;    // 再起動後しばらく触らない
@@ -451,18 +462,61 @@ function startWatchdog(runtimeDir, iceConf, ngxConf) {
       if (now < wdCooldownUntil) return;
 
       // --- recovery ---
+      // --- recovery (with backoff & notify throttling) ---
       if (iceFail >= FAIL_THRESHOLD) {
-        console.log("[watchdog] icecast unhealthy -> restart");
-        try { startIcecast(runtimeDir, iceConf); } catch (e) { console.log("[watchdog] startIcecast failed", String(e)); }
-        wdCooldownUntil = Date.now() + COOLDOWN_MS;
+        iceRestartStreak += 1;
+
+       const backoff = Math.min(
+  WD_COOLDOWN_MS,
+  WD_BACKOFF_BASE_MS * Math.pow(2, Math.max(0, iceRestartStreak - 1))
+);
+
+        console.log(`[watchdog] icecast unhealthy -> restart (streak=${iceRestartStreak}, backoff=${backoff}ms)`);
+
+if (
+  typeof notify === "function" &&
+  iceRestartStreak < 3 &&
+  (Date.now() - lastNotifyIceAt > NOTIFY_GAP_MS)
+) {
+  try { notify("Icecast down", `Restarting... (x${iceRestartStreak})`); } catch (_) {}
+  lastNotifyIceAt = Date.now();
+}
+
+        try { startIcecast(runtimeDir, iceConf); }
+        catch (e) { console.log("[watchdog] startIcecast failed", String(e)); }
+
+        wdCooldownUntil = Date.now() + backoff;
         iceFail = 0;
+      } else if (iceOk) {
+        iceRestartStreak = 0;
       }
 
       if (httpsFail >= FAIL_THRESHOLD) {
-        console.log("[watchdog] nginx(https) unhealthy -> restart");
-        try { startNginx(runtimeDir, ngxConf); } catch (e) { console.log("[watchdog] startNginx failed", String(e)); }
-        wdCooldownUntil = Date.now() + COOLDOWN_MS;
+        httpsRestartStreak += 1;
+
+       const backoff = Math.min(
+  WD_COOLDOWN_MS,
+  WD_BACKOFF_BASE_MS * Math.pow(2, Math.max(0, httpsRestartStreak - 1))
+);
+
+        console.log(`[watchdog] nginx(https) unhealthy -> restart (streak=${httpsRestartStreak}, backoff=${backoff}ms)`);
+
+if (
+  typeof notify === "function" &&
+  httpsRestartStreak < 3 &&
+  (Date.now() - lastNotifyHttpsAt > NOTIFY_GAP_MS)
+) {
+  try { notify("Nginx down", `Restarting... (x${httpsRestartStreak})`); } catch (_) {}
+  lastNotifyHttpsAt = Date.now();
+}
+
+        try { startNginx(runtimeDir, ngxConf); }
+        catch (e) { console.log("[watchdog] startNginx failed", String(e)); }
+
+        wdCooldownUntil = Date.now() + backoff;
         httpsFail = 0;
+      } else if (httpsOk) {
+        httpsRestartStreak = 0;
       }
 
     } catch (e) {
@@ -723,12 +777,13 @@ function startIcecast(runtimeDir, iceConf) {
   if (isProcessAlive(icecastProc)) return;
   if (icecastProc) icecastProc = null;
 
-  const bin = path.join(runtimeDir, "icecast", "icecast");
+ const bin = path.join(runtimeDir, "icecast", process.platform === "win32" ? "icecast.exe" : "icecast");
 
-  icecastProc = spawn(bin, ["-c", iceConf], {
-    stdio: ["ignore", "pipe", "pipe"],
-    detached: false,
-  });
+icecastProc = spawn(bin, ["-c", iceConf], {
+  cwd: path.join(runtimeDir, "icecast"),
+  stdio: ["ignore", "pipe", "pipe"],
+  detached: false,
+});  
 
   icecastProc.stdout.on("data", (d) => {
     console.log("[icecast]", d.toString());
@@ -855,11 +910,19 @@ ipcMain.handle("asu:get-lan-ip", async () => {
 });
 
 ipcMain.handle("asu:open-external", async (_evt, url) => {
+  const u = String(url || "");
+  console.log("[main] open-external request:", u);
+
   try {
-    await shell.openExternal(String(url));
-    return { ok: true };
+    const { shell } = require("electron");
+    if (!u) return false;
+
+    const r = await shell.openExternal(u);
+    console.log("[main] open-external done. return=", r);
+    return true;
   } catch (e) {
-    return { ok: false, error: String(e) };
+    console.error("[main] open-external error:", e);
+    return false;
   }
 });
 
@@ -1208,6 +1271,42 @@ ipcMain.handle("asu:save-config", async (_ev, nextCfg) => {
     return { ok: false, error: "save failed" };
   } catch (e) {
     return { ok: false, error: String(e) };
+  }
+});
+
+// --- BUTT latest Windows installer (setup.exe only) ---
+ipcMain.handle("asu:get-butt-installer-url", async () => {
+
+  // フォールバック（壊れないための固定）
+  const pinned = "https://danielnoethen.de/butt/release/1.46.0/butt-1.46.0-setup.exe";
+
+  try {
+    const https = require("https");
+
+    const html = await new Promise((resolve, reject) => {
+      const req = https.get("https://danielnoethen.de/butt/", (res) => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (c) => body += c);
+        res.on("end", () => resolve(body));
+      });
+      req.on("error", reject);
+      req.setTimeout(7000, () => req.destroy(new Error("timeout")));
+    });
+
+    // setup.exe を抽出
+    const m = html.match(/https:\/\/danielnoethen\.de\/butt\/release\/(\d+\.\d+\.\d+)\/butt-\1-setup\.exe/i);
+
+    if (m && m[0]) {
+      console.log("[main] BUTT latest installer:", m[0]);
+      return m[0];
+    }
+
+    return pinned;
+
+  } catch (e) {
+    console.error("[main] get-butt-installer-url error:", e);
+    return pinned;
   }
 });
 

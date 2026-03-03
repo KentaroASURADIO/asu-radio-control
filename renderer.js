@@ -7,6 +7,19 @@ function setBadge(id, kind, text){
 }
 
 function okOf(x){ return !!(x && x.ok); }
+const BASE_PUBLIC = "https://asuradiocontrol.live";
+
+
+function updatePublicLinkPreview(){
+  const box = document.getElementById("publicLinkPreview");
+  if (!box) return;
+
+  const stationId = getStationId();
+  const url = `${BASE_PUBLIC}/u/${stationId}/listen`;
+
+  if ("value" in box) box.value = url;
+  else box.textContent = url;
+}
 
 // iPhone 1台 = 2接続 が安定している前提で「端末数」を推定する
 function estimateDevicesFromConnections(connections){
@@ -18,6 +31,7 @@ function estimateDevicesFromConnections(connections){
 async function refresh(){
   try{
     const urls = await window.asu.getUrls();
+    updatePublicLinkPreview();
     console.log("[DBG nodeIntegration]", typeof require === "function");
     console.log("[DBG window.asu exists]", !!window.asu);
 setText("urlHttp", urls.http);
@@ -32,26 +46,34 @@ setText("urlHttp", urls.http);
     const d = st?.totalAccess?.dailyDate ?? "";
     setText("totalAccessDate", d ? `更新: ${d} 24:00` : "更新: -");
 
-// Phase2: public config を入力欄へ反映（getConfigのみ正）
+// Phase2: public config を入力欄へ反映（StationNameのみ）
 try {
-  const inputPublic = document.getElementById("publicBaseUrl");
   const inputName = document.getElementById("stationName");
-  const inputSlug = document.getElementById("publicSlug");
+  const isEditingNow = (n) => !!n && document.activeElement === n;
+
+  const safeSet = (n, nextVal) => {
+    if (!n) return;
+    if (isEditingNow(n)) return;
+
+    const cur = String(n.value ?? "");
+    const next = String(nextVal ?? "");
+
+    if (!next.trim()) {
+      if (!cur.trim()) n.value = "";
+      return;
+    }
+    if (cur !== next) n.value = next;
+  };
 
   if (window.asu && window.asu.getConfig) {
     const cfg = await window.asu.getConfig();
-    console.log("[DBG cfg.public]", JSON.stringify((cfg && cfg.public) ? cfg.public : null));   
     const pub = (cfg && cfg.public) ? cfg.public : {};
-
-    if (inputPublic) inputPublic.value = pub.baseUrl || "";
-    if (inputName) inputName.value = pub.stationName || "";
-    if (inputSlug) inputSlug.value = pub.slug || "";
+    safeSet(inputName, pub.stationName || "");
   } else {
-    // APIが無い場合のみlocalStorage（補助）
-    if (inputPublic) inputPublic.value = localStorage.getItem("asu.publicBaseUrl") || "";
-    if (inputName) inputName.value = localStorage.getItem("asu.stationName") || "";
-    if (inputSlug) inputSlug.value = localStorage.getItem("asu.publicSlug") || "";
+    safeSet(inputName, localStorage.getItem("asu.stationName") || "");
   }
+
+  updatePublicLinkPreview();
 } catch (e) {
   console.error(e);
 }
@@ -230,7 +252,7 @@ const baseUrl = String(
 
     if (!slug) slug = String(stationId);
 
-    const shareUrl = `${baseUrl}/s/${slug}/listen`;
+const shareUrl = `${BASE_PUBLIC}/u/${stationId}/listen`;
 
     const ok = await copyText(shareUrl);
     btnUrl.textContent = ok ? "URLコピーOK" : "コピー失敗";
@@ -322,41 +344,44 @@ function normalizeBaseUrl(raw) {
   return v.replace(/\/+$/, "");
 }
 
-if (btnSaveSetup && inputStationName && inputSlug) {
+if (btnSaveSetup && inputStationName) {
   btnSaveSetup.addEventListener("click", async () => {
     const stationName = String(inputStationName.value || "").trim();
-    const slug = sanitizeSlug(inputSlug.value);
-    const baseUrl = inputPublicBaseUrl ? normalizeBaseUrl(inputPublicBaseUrl.value) : "";
+
+    // 最低限：ローカルに保存（UI保持用）
+    try { localStorage.setItem("asu.stationName", stationName); } catch (_) {}
+
+    // APIが無い場合でも「保存したつもり」で止めない
+    if (!(window.asu && typeof window.asu.saveConfig === "function")) {
+      btnSaveSetup.textContent = "保存OK";
+      setTimeout(() => (btnSaveSetup.textContent = "設定を保存"), 1200);
+      try { updatePublicLinkPreview(); } catch (_) {}
+      return;
+    }
 
     try {
-      if (!(window.asu && window.asu.saveConfig)) {
-        btnSaveSetup.textContent = "API未接続";
-        setTimeout(() => (btnSaveSetup.textContent = "設定を保存"), 1200);
-        return;
-      }
-
-      // Phase2: public専用の形だけを保存（他キーは一切送らない）
+      // Phase2: runtime/config.json に StationName だけ保存
       const next = {
-        public: {
-          stationName,
-          slug,
-          baseUrl,
-        },
+        public: { stationName },
       };
 
       const r = await window.asu.saveConfig(next);
-      btnSaveSetup.textContent = (r && r.ok) ? "保存しました！" : "保存失敗";
+      const ok = !!(r && r.ok);
 
-      // localStorage は補助（あってもなくても動く）
-      localStorage.setItem("asu.stationName", stationName);
-      localStorage.setItem("asu.publicSlug", slug);
-      if (inputPublicBaseUrl) localStorage.setItem("asu.publicBaseUrl", baseUrl);
+      btnSaveSetup.textContent = ok ? "保存OK" : "保存失敗";
+
+      if (ok) {
+        try { markPublishSavedOnce(); } catch (_) {}
+        try { applyOnboardingHighlights(); } catch (_) {}
+      }
     } catch (e) {
-      console.error(e);
-      btnSaveSetup.textContent = "保存エラー";
+      console.error("saveConfig failed:", e);
+      btnSaveSetup.textContent = "保存失敗";
+      try { toast("保存に失敗しました（ログを確認）"); } catch (_) {}
     }
 
     setTimeout(() => (btnSaveSetup.textContent = "設定を保存"), 1200);
+    try { updatePublicLinkPreview(); } catch (_) {}
   });
 }
 
@@ -415,14 +440,14 @@ if (btnSaveSetup && inputStationName && inputSlug) {
   // 公開URL（/s/<slug>/listen）
   if (btnCopyPublicListen) {
     btnCopyPublicListen.addEventListener("click", async () => {
-      const slug = await getSlugSafe();
       const baseUrl = await getPublicBaseUrl();
       if (!baseUrl) {
         btnCopyPublicListen.textContent = "本番URL未設定";
         setTimeout(() => (btnCopyPublicListen.textContent = "公開URLをコピー"), 1200);
         return;
       }
-      const url = `${baseUrl}/s/${slug}/listen`;
+const stationId = getStationId();
+const url = `${BASE_PUBLIC}/u/${stationId}/listen`;
       const ok = await copyText(url);
       btnCopyPublicListen.textContent = ok ? "公開URLコピーOK" : "コピー失敗";
       setTimeout(() => (btnCopyPublicListen.textContent = "公開URLをコピー"), 1200);
@@ -432,7 +457,6 @@ if (btnSaveSetup && inputStationName && inputSlug) {
   // LAN内URL（LAN IPで /s/<slug>/listen を作る：127.0.0.1は別端末から開けない）
   if (btnCopyLanListen) {
     btnCopyLanListen.addEventListener("click", async () => {
-      const slug = await getSlugSafe();
 
       let urls = {};
       try { urls = await window.asu.getUrls(); } catch (_) { urls = {}; }
@@ -454,7 +478,8 @@ if (btnSaveSetup && inputStationName && inputSlug) {
         fixedBase = u.toString().replace(/\/+$/, "");
       } catch (_) {}
 
-      const url = `${fixedBase}/s/${slug}/listen`;
+      const stationId = getStationId();
+const url = `${fixedBase}/u/${stationId}/listen`;
       const ok = await copyText(url);
       btnCopyLanListen.textContent = ok ? "LAN内URLコピーOK" : "コピー失敗";
       setTimeout(() => (btnCopyLanListen.textContent = "LAN内URLをコピー"), 1200);
@@ -470,7 +495,8 @@ if (btnSaveSetup && inputStationName && inputSlug) {
         setTimeout(() => (btnCopyPublicEmbed.textContent = "公開URL埋め込みコードをコピー"), 1200);
         return;
       }
-      const streamUrl = `${baseUrl}/asuradio`;
+      const stationId = getStationId();
+const streamUrl = `${BASE_PUBLIC}/u/${stationId}/listen`;
       const code = buildEmbedCode(streamUrl);
       const ok = await copyText(code);
       btnCopyPublicEmbed.textContent = ok ? "埋め込みコピーOK" : "コピー失敗";
@@ -884,20 +910,18 @@ async function copyText(txt){
   }
 }
 
-function buildEmbedCode(streamUrl){
-  // なるべくそのまま貼れる形（styleは最小）
-  // ※本番では 127.0.0.1 をあなたのドメインに差し替え（またはアプリ側で公開URLに置き換え）
-  return `<!-- Asu Radio Player (embed) -->
-<div style="max-width:520px;margin:0 auto;padding:12px;border-radius:12px;border:1px solid #e5e7eb;background:#ffffff;">
-  <div style="font-weight:700;font-size:16px;margin-bottom:8px;">あすラジ LIVE</div>
-  <audio controls playsinline style="width:100%">
-    <source src="${streamUrl}" type="audio/ogg">
-    <source src="${streamUrl}" type="audio/mpeg">
-    お使いのブラウザは audio タグに対応していません。
-  </audio>
-  <div style="font-size:12px;color:#6b7280;margin-top:8px;">
-    ※開発中のURL（127.0.0.1）なら本番では「https://あなたのドメイン/asuradio」に差し替えてください。
-  </div>
+function buildEmbedCode(listenUrl){
+  const u = String(listenUrl || "").trim();
+
+  return `<!-- Asu Radio Player (embed iframe) -->
+<div style="max-width:520px;margin:0 auto;">
+  <iframe
+    src="${u}"
+    style="width:100%;height:210px;border:0;border-radius:12px;overflow:hidden;"
+    loading="lazy"
+    allow="autoplay"
+    referrerpolicy="no-referrer-when-downgrade"
+  ></iframe>
 </div>`;
 }
 

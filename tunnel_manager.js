@@ -54,13 +54,13 @@ function start() {
   ensureDir();
   writeState({ status: "starting", publicUrl: PUBLIC });
 
-  const cloudflared = "cloudflared";
+  const cloudflared = path.join(process.cwd(), "runtime", "cloudflared", "cloudflared.exe"); 
   proc = spawn(
     cloudflared,
     [
       "tunnel",
       "--config",
-      path.join(process.env.HOME || "", ".cloudflared", "config.yml"),
+           path.join(process.env.USERPROFILE || process.env.HOME || "", ".cloudflared", "config.yml"),
       "run",
       "asuradiocontrol",
     ],

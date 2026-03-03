@@ -330,25 +330,10 @@
     </div>
   </div>
 
-  <div class="row" style="margin-bottom:14px;">
-    <div style="min-width:140px;">Public Link Name</div>
-    <div style="flex:1;">
-      <input id="publicSlug" type="text" placeholder="yourstation" style="width:100%;" />
-      <div class="hint">
-        This becomes part of your listening link.<br/>
-        Example: asuradiocontrol.live/s/yourstation
-      </div>
-    </div>
-  </div>
-
-  <div class="row" style="margin-bottom:14px;">
-    <div style="min-width:140px;">Public Address</div>
-    <div style="flex:1;">
-      <input id="publicBaseUrl" type="text" placeholder="https://asuradiocontrol.live" style="width:100%;" />
-      <div class="hint">
-        Main hosting address for your station.
-      </div>
-    </div>
+  <div style="display:flex;justify-content:center;margin:12px 0 18px 0;">
+    <button id="btnSaveSetup" type="button" style="min-width:220px;">
+      設定を保存
+    </button>
   </div>
 
   <div class="row" style="margin-top:16px;">
@@ -366,23 +351,9 @@
       </div>
     </div>
   </div>
-
-  <!-- onboarding debug (visible without DevTools) -->
-  <div id="onbDebugRow" style="margin-top:10px; display:flex; gap:8px; align-items:center; justify-content:space-between;">
-    <div id="onbDebugText" style="font-size:12px; opacity:0.8; word-break:break-all;">
-      Onboarding: stage=? butt_once=? pub_once=?
-    </div>
-    <button id="btnGuideReset" type="button">Guide Reset</button>
-  </div>
-
 </div>
 
-  <div class="info">
-    公開URLは <code>/s/&lt;slug&gt;/listen</code> になります（英小文字・数字・ハイフン推奨）
-  </div>
-
   <div class="btns">
-    <button id="btnSaveSetup">設定を保存</button>
     <button id="btnCopyPublicListen">公開URLをコピー</button>
     <button id="btnCopyLanListen">LAN内URLをコピー</button>
     <button id="btnCopyPublicEmbed">公開URL埋め込みコードをコピー</button>
