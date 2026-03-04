@@ -82,7 +82,7 @@ try {
     updateFlow(st);
     updateBroadcastBanner(st);
     updateListeners(st);
-
+  refreshBillingFooter();
 
     // Icecast
     const iceOk = okOf(st.icecast);
@@ -1021,12 +1021,100 @@ function isMountLive(stats, mount){
   return src.some(s => s.listenurl && s.listenurl.includes(mount));
 }
 
+// ===== Billing / Trial UI =====
+let __billingFooterBusy = false;
+
+async function refreshBillingFooter(){
+  if (__billingFooterBusy) return;
+  __billingFooterBusy = true;
+
+  try{
+    const api = window.asu;
+    if (!api || !api.getBillingInfo) return;
+
+    const b = await api.getBillingInfo();
+    if (!b) return;
+
+    const st = String(b.status || "none");
+
+    const endsAt = b.trialEndsAt ? new Date(b.trialEndsAt).getTime() : 0;
+    const now = Date.now();
+    const daysLeft = endsAt ? Math.max(0, Math.ceil((endsAt - now) / 86400000)) : null;
+
+    const locked = Number(b.lockedPriceJPY || 0) || 0;
+    const market = Number(b.marketPriceJPY || 0) || 0;
+
+    // ===== DOM =====
+
+    const trialBar = document.getElementById("trialTop");
+    const trialText = document.getElementById("trialTopText");
+
+    const sEl = document.getElementById("footerStatus");
+    const pEl = document.getElementById("footerPrice");
+    const mEl = document.getElementById("footerMarket");
+
+    // ===== TRIAL TOP BAR =====
+
+    let trialActive = false;
+
+    if (daysLeft !== null && daysLeft > 0 && st !== "active"){
+      trialActive = true;
+    }
+
+    if (trialBar && trialText){
+      if (trialActive){
+        trialText.textContent = "TRIAL " + daysLeft + " days left";
+        trialBar.style.display = "flex";
+      }else{
+        trialBar.style.display = "none";
+      }
+    }
+
+    // ===== FOOTER =====
+
+    if (sEl) sEl.textContent = "status: " + st;
+
+    if (pEl){
+      pEl.textContent = locked
+        ? ("¥" + locked.toLocaleString() + " / mo")
+        : "¥-- / mo";
+    }
+
+    if (mEl){
+      mEl.textContent = market
+        ? ("market ¥" + market.toLocaleString())
+        : "market ¥--";
+    }
+
+  } catch (_) {
+    // silent
+  } finally {
+    __billingFooterBusy = false;
+  }
+}
+
 function updateListeners(st){
   const numEl = document.getElementById("listenerNumber");
   if(!numEl) return;
 
   const raw = (st && st.icecast && typeof st.icecast.listeners === "number") ? st.icecast.listeners : 0;
   const n = (Number.isFinite(raw) && raw > 0) ? raw : 0;
+
+// --- Auto start trial (first listener check) ---
+try {
+  if (!__trialAutoStartSent &&
+      st && st.icecast && st.icecast.ok &&
+      typeof st.icecast.listeners === "number") {
+
+    __trialAutoStartSent = true;
+
+    window.asu?.trialStartIfNeeded?.({
+      reason: "first_listener_check",
+      listeners: st.icecast.listeners,
+      live: !!st.icecast.live
+    }).catch(()=>{});
+  }
+} catch (_) {}
 
   // 大：推定リスナー（端末推定）
   const e = estimateDevicesFromConnections(n);

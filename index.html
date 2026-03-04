@@ -146,11 +146,55 @@
 }
 
 .dev-only{display:none!important;}
+
+#arcFooter{
+  background:#ffffff;
+  color:#111827;
+  font-weight:600;
+}
+
+#arcFooter span{
+  color:#111827;
+  opacity:1 !important;
+}
+
+#footerTrial{
+  color:#2563eb;
+  font-weight:800;
+}
+
+#footerPrice{
+  color:#111827;
+  font-weight:900;
+}
+
  </style>
 </head>
 <body>
+<!-- ===== TRIAL Top Center ===== -->
+<div id="trialTop"
+  style="position:fixed;top:10px;left:50%;transform:translateX(-50%);
+  z-index:10000; padding:8px 12px; border-radius:999px;
+  background:rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.18);
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  font-weight:900; letter-spacing:.3px; color:#ffffff;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:0 10px 26px rgba(0,0,0,0.35);
+  display:none;">
+  <span id="trialTopText">TRIAL</span>
+</div>
+<!-- ===== /TRIAL Top Center ===== -->
 
-
+<div id="trialTop"
+  style="position:fixed;top:10px;left:50%;transform:translateX(-50%);
+  z-index:10000; padding:8px 12px; border-radius:999px;
+  background:rgba(255,255,255,0.92); border:1px solid #e5e7eb;
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  font-weight:900; letter-spacing:.3px; color:#111827; display:none;">
+  <span id="trialTopText">TRIAL</span>
+</div>
+<!-- ===== /TRIAL Top Center ===== -->
 
   
   <div id="headerRow">
@@ -401,7 +445,20 @@
       </style>
     </div>
 
-
+<!-- ===== ARC Footer (Trial / Price) ===== -->
+<div id="arcFooter" style="position:fixed;left:0;right:0;bottom:0;z-index:9999;
+  background:#ffffff;border-top:1px solid #e5e7eb;padding:10px 12px;
+  display:flex;gap:10px;align-items:center;justify-content:space-between;
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;">
+  <div style="display:flex;gap:10px;align-items:center;">
+    <span id="footerStatus" style="opacity:.75;">status: --</span>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;">
+    <span id="footerPrice" style="font-weight:900;">¥-- / mo</span>
+    <span id="footerMarket" style="opacity:.75;">market ¥--</span>
+  </div>
+</div>
+<!-- ===== /ARC Footer ===== -->
   <script src="./renderer.js"></script>
 </body>
 </html>

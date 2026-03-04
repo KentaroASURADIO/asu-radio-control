@@ -3,19 +3,21 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("asu", {
   getConfig: () => ipcRenderer.invoke("asu:get-config"),
   saveConfig: (cfg) => ipcRenderer.invoke("asu:save-config", cfg),
-getButtInstallerUrl: () => ipcRenderer.invoke("asu:get-butt-installer-url"),
+  getButtInstallerUrl: () => ipcRenderer.invoke("asu:get-butt-installer-url"),
+  getBillingInfo: () => ipcRenderer.invoke("asu:get-billing-info"),
   getUrls: () => ipcRenderer.invoke("asu:get-urls"),
   getLanIp: () => ipcRenderer.invoke("asu:get-lan-ip"),
   copyText: (t) => ipcRenderer.invoke("asu:copy-text", String(t ?? "")),
-  // ★ BUTT 接続情報取得
+
+  // NOTE: BUTT 情報
   getButtInfo: () => ipcRenderer.invoke("asu:get-butt-info"),
+
+  // Trial: first listener check trigger
+  trialStartIfNeeded: (meta) => ipcRenderer.invoke("asu:trial-start-if-needed", meta),
+
   getStatus: () => ipcRenderer.invoke("asu:get-status"),
   openExternal: (url) => ipcRenderer.invoke("asu:open-external", url),
   quit: () => ipcRenderer.invoke("asu:quit"),
-
-  // ---- Tunnel (cloudflared) ----
-  getTunnelState: () => ipcRenderer.invoke("asu:get-tunnel-state"),
-  copyTunnelUrl: () => ipcRenderer.invoke("asu:copy-tunnel-url"),
 });
 
 // --- asuTunnel (file-based, no main.js required) ---

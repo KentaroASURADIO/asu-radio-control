@@ -708,10 +708,17 @@ function copyDirRecursiveIfMissing(src, dst) {
     if (ent.isDirectory()) {
       copyDirRecursiveIfMissing(s, d);
     } else {
-      if (!fs.existsSync(d)) fs.copyFileSync(s, d);
+      // 上書きコピー（テンプレをruntimeへ確実に反映）
+      fs.copyFileSync(s, d);
     }
   }
 }
+
+// backward-compat: old name used by copyBundledBinariesIfNeeded
+function copyDirRecursiveSync(src, dst){
+  return copyDirRecursiveIfMissing(src, dst);
+}
+
 function copyBundledBinariesIfNeeded(runtimeDir) {
   // bundled 螳滉ｽ薙・ resources/bundled 縺ｫ縺ゅｋ諠ｳ螳夲ｼ磯幕逋ｺ荳ｭ縺ｯ ./bundled・・
   const bundledNginx = resPath("bundled", "nginx", "nginx");
@@ -736,6 +743,10 @@ function copyBundledBinariesIfNeeded(runtimeDir) {
   const dstAdmin = path.join(runtimeDir, "admin");
   copyDirRecursiveIfMissing(srcWeb, dstWeb);
   copyDirRecursiveIfMissing(srcAdmin, dstAdmin);
+  // --- nginx html assets (listen.html etc.) ---
+  const srcNginxHtml = resPath("templates", "nginx", "html");
+  const dstNginxHtml = path.join(runtimeDir, "nginx", "html");
+  copyDirRecursiveSync(srcNginxHtml, dstNginxHtml);
 }
 
 function isoNow() { return new Date().toISOString(); }
@@ -757,6 +768,7 @@ function ensureTrialInitialized(cfg){
   if (!t.startedAt){
     t.startedAt = isoNow();
     t.endsAt = addDaysISO(t.startedAt, 30);
+b.status = "trial";
   }
 }
 function calcMarketPriceJPY(adoptionCount){
@@ -1285,12 +1297,57 @@ app.on("window-all-closed", () => {
   app.quit();
 });
 
+// ===== Trial start (persist) =====
+ipcMain.handle("asu:trial-start-if-needed", async (_ev, meta) => {
+  try {
+    const userDataDir = app.getPath("userData");
+    const cfgRes = loadConfig(userDataDir);
+    const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
+
+    const b = cfg.billing || (cfg.billing = {});
+    const t = b.trial || (b.trial = {});
+
+    // already started
+    if (t.startedAt && t.endsAt) {
+      return { ok: true, started: false, trialEndsAt: t.endsAt };
+    }
+
+    // start trial
+    t.startedAt = isoNow();
+    t.endsAt = addDaysISO(t.startedAt, 30);
+
+    if (meta && meta.reason) {
+      t.trigger = String(meta.reason);
+    }
+
+    saveConfig(userDataDir, cfg);
+
+    return { ok: true, started: true, trialEndsAt: t.endsAt };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+});
+
 // ===== Config IPC (PUBLIC: runtime/config.json) =====
 ipcMain.handle("asu:get-billing-info", async () => {
   const userDataDir = app.getPath("userData");
   const cfgRes = loadConfig(userDataDir);
-  const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
-  const b = cfg.billing || {};
+const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
+const b = cfg.billing || (cfg.billing = {});
+// ★フッター表示用：trial が未初期化ならここで必ず作る（＆保存）
+if (!b.trial?.startedAt || !b.trial?.endsAt) {
+  ensureTrialInitialized(cfg);
+
+  try {
+    const p =
+      (cfgRes && (cfgRes.path || cfgRes.file || cfgRes.filename)) ||
+      path.join(userDataDir, "config.json");
+    fs.writeFileSync(p, JSON.stringify(cfg, null, 2), "utf8");
+  } catch (e) {
+    console.log("[billing] save trial init failed:", String(e));
+  }
+}
+
 
   // locked price（自己CF 10%OFF適用）
   let locked = Number(b.priceLockedJPY || 0) || 0;
