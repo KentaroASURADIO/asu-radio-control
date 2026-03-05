@@ -180,6 +180,21 @@ function wire(){
     }
   })();
 
+  // ===== CHECKOUT BUTTON =====
+  const btnCheckout = document.getElementById("btnCheckout");
+  if (btnCheckout) {
+    btnCheckout.addEventListener("click", async () => {
+      try {
+        const url = "https://asuradiocontrol.live/checkout";
+        if (window.asu && window.asu.openExternal) {
+          await window.asu.openExternal(url);
+        } else {
+          window.open(url, "_blank");
+        }
+      } catch (_) {}
+    });
+  }
+
   const bOpenHttp = el("btnOpenHttp");
   if (bOpenHttp) bOpenHttp.addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).http; await window.asu.openExternal(u); });
 
@@ -1038,53 +1053,60 @@ async function refreshBillingFooter(){
     const st = String(b.status || "none");
 
     const endsAt = b.trialEndsAt ? new Date(b.trialEndsAt).getTime() : 0;
-    const now = Date.now();
-    const daysLeft = endsAt ? Math.max(0, Math.ceil((endsAt - now) / 86400000)) : null;
+const now = Date.now();
+const diffMs = endsAt ? (endsAt - now) : 0;
 
-    const locked = Number(b.lockedPriceJPY || 0) || 0;
-    const market = Number(b.marketPriceJPY || 0) || 0;
+const totalMinLeft = endsAt ? Math.max(0, Math.ceil(diffMs / 60000)) : null;
+const daysLeft = (totalMinLeft !== null) ? Math.floor(totalMinLeft / (60 * 24)) : null;
+const hoursLeft = (totalMinLeft !== null) ? Math.floor((totalMinLeft % (60 * 24)) / 60) : null;
+const minsLeft  = (totalMinLeft !== null) ? (totalMinLeft % 60) : null;
 
-    // ===== DOM =====
+const locked = Number(b.priceLockedJPY || 0) || 0;
+const market = Number(b.marketPriceJPY || 0) || 0;
 
-    const trialBar = document.getElementById("trialTop");
-    const trialText = document.getElementById("trialTopText");
+// ===== DOM =====
+const trialBar = document.getElementById("trialTop");
+const trialText = document.getElementById("trialTopText");
+const checkoutBtn = document.getElementById("btnCheckout"); // ←追加（Checkout）
 
-    const sEl = document.getElementById("footerStatus");
-    const pEl = document.getElementById("footerPrice");
-    const mEl = document.getElementById("footerMarket");
+const pEl = document.getElementById("footerPrice");
+const mEl = document.getElementById("footerMarket");
 
-    // ===== TRIAL TOP BAR =====
+// ===== TRIAL TOP BAR =====
+let trialActive = false;
 
-    let trialActive = false;
+// status が trial の場合
+if (st === "trial") {
+  trialActive = true;
+}
 
-    if (daysLeft !== null && daysLeft > 0 && st !== "active"){
-      trialActive = true;
-    }
+// endsAt が残っている場合も trial 扱い
+if (!trialActive && totalMinLeft !== null && totalMinLeft > 0 && st !== "active") {
+  trialActive = true;
+}
 
-    if (trialBar && trialText){
-      if (trialActive){
-        trialText.textContent = "TRIAL " + daysLeft + " days left";
-        trialBar.style.display = "flex";
-      }else{
-        trialBar.style.display = "none";
-      }
-    }
+if (trialBar && trialText) {
+  if (trialActive) {
+    trialText.textContent = `TRIAL ${daysLeft}d ${hoursLeft}h ${minsLeft}m left`;
+    trialBar.style.display = "flex";
+  } else {
+    trialBar.style.display = "none";
+  }
+}
 
-    // ===== FOOTER =====
+// ===== CHECKOUT BUTTON =====
+// TRIAL中のみ表示
+if (checkoutBtn) {
+  checkoutBtn.style.display = trialActive ? "flex" : "none";
+}
 
-    if (sEl) sEl.textContent = "status: " + st;
-
-    if (pEl){
-      pEl.textContent = locked
-        ? ("¥" + locked.toLocaleString() + " / mo")
-        : "¥-- / mo";
-    }
-
-    if (mEl){
-      mEl.textContent = market
-        ? ("market ¥" + market.toLocaleString())
-        : "market ¥--";
-    }
+// ===== FOOTER（価格のみ）=====
+if (pEl) {
+  pEl.textContent = locked ? ("¥" + locked.toLocaleString() + " / mo") : "¥-- / mo";
+}
+if (mEl) {
+  mEl.textContent = market ? ("Market ¥" + market.toLocaleString()) : "Market ¥--";
+}
 
   } catch (_) {
     // silent

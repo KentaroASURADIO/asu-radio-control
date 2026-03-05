@@ -184,18 +184,21 @@
   display:none;">
   <span id="trialTopText">TRIAL</span>
 </div>
-<!-- ===== /TRIAL Top Center ===== -->
 
-<div id="trialTop"
-  style="position:fixed;top:10px;left:50%;transform:translateX(-50%);
+<!-- ===== CHECKOUT (under TRIAL) ===== -->
+<button id="btnCheckout"
+  style="position:fixed;top:54px;left:50%;transform:translateX(-50%);
   z-index:10000; padding:8px 12px; border-radius:999px;
-  background:rgba(255,255,255,0.92); border:1px solid #e5e7eb;
+  background:rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.18);
   font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-  font-weight:900; letter-spacing:.3px; color:#111827; display:none;">
-  <span id="trialTopText">TRIAL</span>
-</div>
-<!-- ===== /TRIAL Top Center ===== -->
-
+  font-weight:900; letter-spacing:.3px; color:#ffffff;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:0 10px 26px rgba(0,0,0,0.35);
+  display:none; cursor:pointer;">
+  CHECKOUT
+</button>
+<!-- ===== /CHECKOUT ===== -->
   
   <div id="headerRow">
 <!-- Listener mini -->
@@ -445,19 +448,15 @@
       </style>
     </div>
 
-<!-- ===== ARC Footer (Trial / Price) ===== -->
+<!-- ===== ARC Footer (Price only) ===== -->
 <div id="arcFooter" style="position:fixed;left:0;right:0;bottom:0;z-index:9999;
   background:#ffffff;border-top:1px solid #e5e7eb;padding:10px 12px;
-  display:flex;gap:10px;align-items:center;justify-content:space-between;
+  display:flex;gap:10px;align-items:center;justify-content:flex-end;
   font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;">
-  <div style="display:flex;gap:10px;align-items:center;">
-    <span id="footerStatus" style="opacity:.75;">status: --</span>
-  </div>
-  <div style="display:flex;gap:10px;align-items:center;">
-    <span id="footerPrice" style="font-weight:900;">¥-- / mo</span>
-    <span id="footerMarket" style="opacity:.75;">market ¥--</span>
-  </div>
+  <span id="footerPrice" style="font-weight:900;">¥-- / mo</span>
+  <span id="footerMarket" style="opacity:.75;">Market ¥--</span>
 </div>
+
 <!-- ===== /ARC Footer ===== -->
   <script src="./renderer.js"></script>
 </body>
