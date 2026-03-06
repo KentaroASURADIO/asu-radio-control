@@ -762,15 +762,29 @@ function isTrialActive(billing){
     return Date.now() < new Date(e).getTime();
   }catch(_){ return false; }
 }
+
+function genStationId(){
+  // 12-hex (URL fixed, enough uniqueness for ARC)
+  const s = Math.random().toString(16).slice(2) + Date.now().toString(16);
+  return s.replace(/[^0-9a-f]/gi, "").slice(0,12).padEnd(12,"0");
+}
+
 function ensureTrialInitialized(cfg){
   const b = cfg.billing || (cfg.billing = {});
+
+  // ★ stationId を必ず持たせる（URL不変原則の根幹）
+  if (!b.stationId || !String(b.stationId).trim()) {
+    b.stationId = genStationId();
+  }
+
   const t = b.trial || (b.trial = {});
   if (!t.startedAt){
     t.startedAt = isoNow();
     t.endsAt = addDaysISO(t.startedAt, 30);
-b.status = "trial";
+    b.status = "trial";
   }
 }
+
 function calcMarketPriceJPY(adoptionCount){
   const n = Number(adoptionCount || 0) || 0;
   if (n >= 300) return 22000;
@@ -1331,35 +1345,174 @@ ipcMain.handle("asu:trial-start-if-needed", async (_ev, meta) => {
 // ===== Config IPC (PUBLIC: runtime/config.json) =====
 ipcMain.handle("asu:get-billing-info", async () => {
   const userDataDir = app.getPath("userData");
-  const cfgRes = loadConfig(userDataDir);
-const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
-const b = cfg.billing || (cfg.billing = {});
-// ★フッター表示用：trial が未初期化ならここで必ず作る（＆保存）
-if (!b.trial?.startedAt || !b.trial?.endsAt) {
-  ensureTrialInitialized(cfg);
+
+  // 1) userData/config.json を読む（本命）
+  let cfg = null;
+  try {
+    cfg = loadConfig(userDataDir);
+  } catch (e) {
+    console.log("[billing] loadConfig failed:", String(e));
+    cfg = null;
+  }
+
+  // 最低限の戻り
+  const out = {
+    ok: true,
+    billing: (cfg && cfg.billing) ? cfg.billing : {},
+    updated: false,
+    reason: null,
+  };
 
   try {
-    const p =
-      (cfgRes && (cfgRes.path || cfgRes.file || cfgRes.filename)) ||
-      path.join(userDataDir, "config.json");
-    fs.writeFileSync(p, JSON.stringify(cfg, null, 2), "utf8");
+    // 2) stationId 必須
+    const stationId = cfg?.billing?.stationId;
+    if (!stationId) {
+      out.reason = "missing billing.stationId";
+      return out;
+    }
+
+    // 3) Worker に問い合わせ
+    const base = (cfg?.billing?.endpointBase || "https://arc-billing-worker.arc-billing.workers.dev").replace(/\/+$/, "");
+    const url = `${base}/api/status?stationId=${encodeURIComponent(stationId)}`;
+
+    const r = await fetch(url, { method: "GET" });
+    const j = await r.json().catch(() => null);
+
+    if (!r.ok || !j?.ok) {
+      out.reason = j?.error || `status ${r.status}`;
+      return out;
+    }
+
+    const remoteStatus = String(j.status || "trial");
+    const remoteUpdatedAt = j.updatedAt || null;
+
+    // 4) active なら userData/config.json を更新して保存（TRIAL停止の本命）
+    if (remoteStatus === "active") {
+      cfg.billing = cfg.billing || {};
+      cfg.billing.status = "active";
+      cfg.billing.activatedAt = cfg.billing.activatedAt || new Date().toISOString();
+      cfg.billing.lastStatusSyncAt = new Date().toISOString();
+      cfg.billing.remoteUpdatedAt = remoteUpdatedAt;
+
+      try {
+        saveConfig(userDataDir, cfg);
+        out.updated = true;
+      } catch (e) {
+        console.log("[billing] saveConfig failed:", String(e));
+        out.reason = "save failed";
+        return out;
+      }
+    } else {
+      // trial のままでも同期時刻だけ付ける（任意・壊さない）
+      cfg.billing = cfg.billing || {};
+      cfg.billing.lastStatusSyncAt = new Date().toISOString();
+      cfg.billing.remoteUpdatedAt = remoteUpdatedAt;
+      try { saveConfig(userDataDir, cfg); } catch (_) {}
+    }
+
+    out.billing = cfg.billing;
+    out.reason = "synced";
+    return out;
+
   } catch (e) {
-    console.log("[billing] save trial init failed:", String(e));
+    console.log("[billing] sync failed:", String(e));
+    out.reason = String(e?.message || e);
+    return out;
   }
-}
+});
 
+// ===== Stripe Checkout URL (ARC -> Worker) =====
+ipcMain.handle("asu:get-checkout-url", async () => {
+  const userDataDir = app.getPath("userData");
+  const cfgRes = loadConfig(userDataDir);
+  const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
+  const b = cfg.billing || (cfg.billing = {});
 
-  // locked price（自己CF 10%OFF適用）
-  let locked = Number(b.priceLockedJPY || 0) || 0;
-  if (locked && b.selfManagedCF) locked = Math.floor(locked * 0.9);
+  // 局ID（URL不変原則の根幹）
+  const stationId = String(b.stationId || "").trim();
+  if (!stationId) {
+    throw new Error("missing billing.stationId in userData config.json");
+  }
 
-  return {
-    status: b.status || "none",
-    trialEndsAt: b.trial?.endsAt || null,
-    lockedPriceJPY: locked || 0,
-    marketPriceJPY: Number(b.marketPriceJPY || 0) || 0,
-    selfManagedCF: !!b.selfManagedCF,
-  };
+  // dev はローカル worker、後で本番URLに切替
+  const endpoint =
+    process.env.ARC_BILLING_URL ||
+    "http://127.0.0.1:8787/api/checkout";
+
+  // Node fetch（Node 18+ならグローバル。念のため）
+  const _fetch = global.fetch || (await import("node-fetch")).default;
+
+  const res = await _fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ stationId }),
+  });
+
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch (_) {}
+
+  if (!res.ok || !data || !data.url) {
+    throw new Error(`checkout failed: ${res.status} ${text}`);
+  }
+
+  // キャッシュ（表示・復旧用）
+  b.stripe = b.stripe || {};
+  b.stripe.lastEventAt = new Date().toISOString();
+  try { saveConfig(userDataDir, cfg); } catch (_) {}
+
+  return { url: data.url };
+});
+
+ipcMain.handle("asu:get-billing-status", async (_evt, args={}) => {
+  try{
+    const stationId = args.stationId || CURRENT_CONFIG?.billing?.stationId;
+    if(!stationId) return { ok:false, error:"stationId missing" };
+
+    const base = (CURRENT_CONFIG?.billing?.endpointBase || "https://arc-billing-worker.arc-billing.workers.dev").replace(/\/+$/,"");
+    const url = `${base}/api/status?stationId=${encodeURIComponent(stationId)}`;
+
+    const r = await fetch(url, { method:"GET" });
+    const j = await r.json().catch(()=>null);
+    if(!r.ok || !j?.ok) return { ok:false, error: j?.error || `status ${r.status}` };
+
+    return { ok:true, status:j.status, updatedAt:j.updatedAt || null };
+  }catch(e){
+    return { ok:false, error:String(e?.message||e) };
+  }
+});
+
+// ===== Billing Sync (force update from Worker) =====
+ipcMain.handle("asu:billing-sync-now", async () => {
+  try{
+    const userDataDir = app.getPath("userData");
+    const cfgRes = loadConfig(userDataDir);
+    const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : cfgRes || {};
+    const b = cfg.billing || (cfg.billing = {});
+
+    const stationId = String(b.stationId || "").trim();
+    if(!stationId) return { ok:false, error:"missing billing.stationId" };
+
+    // Worker base（endpointBase があればそれ優先）
+    const base = String(b.endpointBase || "https://arc-billing-worker.arc-billing.workers.dev").replace(/\/+$/,"");
+    const url = `${base}/api/status?stationId=${encodeURIComponent(stationId)}`;
+
+    const r = await fetch(url,{method:"GET"});
+    const j = await r.json().catch(()=>null);
+    if(!r.ok || !j?.ok) return { ok:false, error:j?.error || `status ${r.status}` };
+
+    b.status = String(j.status || "trial");
+    b.remoteUpdatedAt = j.updatedAt || null;
+    b.lastStatusSyncAt = new Date().toISOString();
+    if(b.status === "active"){
+      b.activatedAt = b.activatedAt || new Date().toISOString();
+    }
+
+    saveConfig(userDataDir, cfg);
+    return { ok:true, stationId, status:b.status };
+  }catch(e){
+    return { ok:false, error:String(e?.message||e) };
+  }
 });
 
 ipcMain.handle("asu:get-config", async () => {

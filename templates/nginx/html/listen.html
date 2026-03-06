@@ -191,6 +191,39 @@
     }, 4000);
   }
 
+  // --- detect "full house" safely (works behind Cloudflare; no HEAD; abort fast) ---
+  async function probeCapacity(next){
+    const ac = new AbortController();
+    const t = setTimeout(() => { try{ ac.abort(); }catch(_){} }, 1500);
+
+    try{
+      const r = await fetch(next, { method:"GET", cache:"no-store", signal: ac.signal });
+
+      // 429 route: wait/retry (not an error)
+      if (r && r.status === 429) {
+        setStatus("Too many connections. Waiting…");
+        scheduleRetry("429");
+        return { handled:true };
+      }
+
+      const ct = ((r && r.headers && r.headers.get("content-type")) || "").toLowerCase();
+
+      // If /asuradio is returning HTML, it's the full-house page (capacity reached)
+      if (ct.includes("text/html")) {
+const back = encodeURIComponent(location.pathname + location.search);
+location.replace("/full.html?back=" + back);
+        return { handled:true };
+      }
+
+      return { handled:false };
+    } catch (_e){
+      return { handled:false };
+    } finally {
+      clearTimeout(t);
+      try{ ac.abort(); }catch(_){}
+    }
+  }
+
   async function playInternal(reason){
     if (starting) return;
     starting = true;
@@ -199,15 +232,11 @@
       const base = absUrl();
       const next = (reason === "user") ? base : withCacheBust(base);
 
-      // 429のときは「待つ」ルートへ
-      try {
-        const r = await fetch(next, { method: "HEAD", cache: "no-store" });
-        if (r && r.status === 429) {
-          setStatus("Too many connections. Waiting…");
-          scheduleRetry("429");
-          return;
-        }
-      } catch (_) {}
+      // Capacity check BEFORE setting audio src (prevents infinite reconnect on full house)
+      try{
+        const p = await probeCapacity(next);
+        if (p && p.handled) return;
+      }catch(_){}
 
       if (!a.src || a.src !== next) a.src = next;
 

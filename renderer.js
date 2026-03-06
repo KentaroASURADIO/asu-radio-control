@@ -180,20 +180,6 @@ function wire(){
     }
   })();
 
-  // ===== CHECKOUT BUTTON =====
-  const btnCheckout = document.getElementById("btnCheckout");
-  if (btnCheckout) {
-    btnCheckout.addEventListener("click", async () => {
-      try {
-        const url = "https://asuradiocontrol.live/checkout";
-        if (window.asu && window.asu.openExternal) {
-          await window.asu.openExternal(url);
-        } else {
-          window.open(url, "_blank");
-        }
-      } catch (_) {}
-    });
-  }
 
   const bOpenHttp = el("btnOpenHttp");
   if (bOpenHttp) bOpenHttp.addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).http; await window.asu.openExternal(u); });
@@ -1095,9 +1081,23 @@ if (trialBar && trialText) {
 }
 
 // ===== CHECKOUT BUTTON =====
-// TRIAL中のみ表示
+// TRIAL中のみ表示 + クリックはここで一元化
 if (checkoutBtn) {
   checkoutBtn.style.display = trialActive ? "flex" : "none";
+
+  // click handler（古い /checkout 直リンクは廃止）
+  checkoutBtn.onclick = async () => {
+    try {
+      // main 側が stationId を確定し、Workerから checkout URL を取って返す
+      const r = await window.asu.getCheckoutUrl();
+      const url = r && r.url ? String(r.url) : "";
+      if (!url) throw new Error("checkout url empty");
+      await window.asu.openExternal(url);
+    } catch (e) {
+      console.error("Checkout failed:", e);
+      alert("Checkout failed. See console/logs.");
+    }
+  };
 }
 
 // ===== FOOTER（価格のみ）=====

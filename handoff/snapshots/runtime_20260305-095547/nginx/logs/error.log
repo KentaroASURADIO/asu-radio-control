@@ -1,0 +1,59 @@
+2026/02/26 14:00:16 [emerg] 20992#22404: cannot load certificate "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt": BIO_new_file() failed (SSL: error:8000007B:system library::Unknown error:calling fopen(C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt, r) error:10080002:BIO routines::system lib)
+2026/02/26 14:00:28 [emerg] 22096#22284: cannot load certificate "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt": BIO_new_file() failed (SSL: error:8000007B:system library::Unknown error:calling fopen(C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt, r) error:10080002:BIO routines::system lib)
+2026/02/26 14:01:43 [emerg] 25416#21644: cannot load certificate "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt": BIO_new_file() failed (SSL: error:8000007B:system library::Unknown error:calling fopen(C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt, r) error:10080002:BIO routines::system lib)
+2026/02/26 14:01:50 [emerg] 18692#15052: cannot load certificate "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt": BIO_new_file() failed (SSL: error:8000007B:system library::Unknown error:calling fopen(C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt, r) error:10080002:BIO routines::system lib)
+2026/02/26 14:03:05 [emerg] 16212#18016: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/02/26 14:03:06 [emerg] 13316#15652: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/02/26 14:05:12 [emerg] 7472#3396: cannot load certificate "C:/Users/coppe/AppData/Roaming/asu-radio-control/runtime/ssl/dev.crt": BIO_new_file() failed (SSL: error:80000002:system library::No such file or directory:calling fopen(C:/Users/coppe/AppData/Roaming/asu-radio-control/runtime/ssl/dev.crt, r) error:10000080:BIO routines::no such file)
+2026/02/26 14:05:44 [emerg] 9620#24568: cannot load certificate "C:/Users/coppe/AppData/Roaming/asu-radio-control/runtime/ssl/dev.crt": BIO_new_file() failed (SSL: error:80000002:system library::No such file or directory:calling fopen(C:/Users/coppe/AppData/Roaming/asu-radio-control/runtime/ssl/dev.crt, r) error:10000080:BIO routines::no such file)
+2026/02/26 14:06:37 [emerg] 17936#24292: CreateFile() "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime/logs/nginx_access.log" failed (123: The filename, directory name, or volume label syntax is incorrect)
+2026/02/26 14:06:59 [emerg] 18092#12320: CreateFile() "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime/logs/nginx_access.log" failed (123: The filename, directory name, or volume label syntax is incorrect)
+2026/02/26 16:14:06 [notice] 11752#4376: signal process started
+2026/02/26 16:14:06 [notice] 25292#5200: signal process started
+2026/03/02 14:22:01 [emerg] 892#30964: CreateFile() "C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf" failed (2: The system cannot find the file specified)
+2026/03/03 08:01:17 [emerg] 8928#31764: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 08:01:18 [emerg] 28516#32376: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 12:57:02 [notice] 21820#28516: signal process started
+2026/03/03 16:01:31 [emerg] 16980#26192: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 16:01:31 [emerg] 11208#6388: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 16:02:31 [notice] 15756#16348: signal process started
+2026/03/03 16:04:34 [emerg] 13536#30932: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 16:04:34 [emerg] 9408#24628: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 16:05:19 [notice] 6056#1408: signal process started
+2026/03/03 16:07:06 [notice] 33616#34704: signal process started
+2026/03/03 16:11:02 [notice] 7468#18412: signal process started
+2026/03/03 18:20:49 [emerg] 26348#4104: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 18:20:50 [emerg] 24704#26248: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 18:23:56 [emerg] 8464#32360: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 18:24:57 [emerg] 23344#7212: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 18:25:54 [emerg] 20360#8952: cannot load certificate "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt": BIO_new_file() failed (SSL: error:8000007B:system library::Unknown error:calling fopen(C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt, r) error:10080002:BIO routines::system lib)
+2026/03/03 18:27:55 [emerg] 33996#19124: CreateFile() "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime/logs/nginx_access.log" failed (123: The filename, directory name, or volume label syntax is incorrect)
+2026/03/03 18:29:22 [emerg] 28112#30460: CreateFile() "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime/logs/stream_access.log" failed (123: The filename, directory name, or volume label syntax is incorrect)
+2026/03/03 18:29:24 [notice] 12628#17456: signal process started
+2026/03/03 18:29:24 [emerg] 34484#852: CreateFile() "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime/logs/stream_access.log" failed (123: The filename, directory name, or volume label syntax is incorrect)
+2026/03/03 18:34:23 [emerg] 31220#26332: CreateFile() "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime/logs/stream_access.log" failed (123: The filename, directory name, or volume label syntax is incorrect)
+2026/03/03 18:34:24 [notice] 26332#31220: signal process started
+2026/03/03 18:34:24 [emerg] 34484#852: CreateFile() "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime/logs/stream_access.log" failed (123: The filename, directory name, or volume label syntax is incorrect)
+2026/03/03 18:36:10 [emerg] 35216#35220: too long parameter "# 502/time..." started in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:69
+2026/03/03 18:36:11 [emerg] 35256#35260: too long parameter "# 502/time..." started in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:69
+2026/03/03 18:37:50 [emerg] 34968#35024: too long parameter "# stream�..." started in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:76
+2026/03/03 18:37:50 [emerg] 34980#35072: too long parameter "# stream�..." started in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:76
+2026/03/03 18:38:55 [emerg] 35548#35488: too long parameter "# 502/time..." started in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:138
+2026/03/03 18:38:55 [emerg] 34564#33724: too long parameter "# 502/time..." started in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:138
+2026/03/03 18:39:47 [emerg] 28660#30120: too long parameter "# stream�..." started in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:145
+2026/03/03 18:40:16 [emerg] 7212#35532: too long parameter "# stream�..." started in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:145
+2026/03/03 18:43:45 [emerg] 11220#34648: cannot load certificate "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt": BIO_new_file() failed (SSL: error:8000007B:system library::Unknown error:calling fopen(C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt, r) error:10080002:BIO routines::system lib)
+2026/03/03 18:45:21 [emerg] 34872#32256: cannot load certificate "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt": BIO_new_file() failed (SSL: error:8000007B:system library::Unknown error:calling fopen(C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt, r) error:10080002:BIO routines::system lib)
+2026/03/03 18:49:20 [emerg] 10972#35092: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 18:57:28 [emerg] 32376#28020: cannot load certificate "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt": BIO_new_file() failed (SSL: error:8000007B:system library::Unknown error:calling fopen(C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt, r) error:10080002:BIO routines::system lib)
+2026/03/03 19:03:19 [emerg] 23512#33376: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 19:03:40 [emerg] 27428#34316: unknown directive "﻿worker_processes" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:1
+2026/03/03 19:08:41 [emerg] 25204#35484: cannot load certificate "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt": BIO_new_file() failed (SSL: error:8000007B:system library::Unknown error:calling fopen(C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt, r) error:10080002:BIO routines::system lib)
+2026/03/03 19:08:48 [emerg] 33304#25408: cannot load certificate "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt": BIO_new_file() failed (SSL: error:8000007B:system library::Unknown error:calling fopen(C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt, r) error:10080002:BIO routines::system lib)
+2026/03/03 19:17:23 [emerg] 34408#35216: CreateFile() "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime/logs/nginx_access.log" failed (123: The filename, directory name, or volume label syntax is incorrect)
+2026/03/03 19:17:23 [emerg] 23444#26192: CreateFile() "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime/logs/nginx_access.log" failed (123: The filename, directory name, or volume label syntax is incorrect)
+2026/03/03 19:19:57 [emerg] 35324#2884: unknown log format "arc" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:13
+2026/03/03 19:19:57 [emerg] 34884#34992: unknown log format "arc" in C:\Users\coppe\AppData\Roaming\asu-radio-control\runtime\nginx\nginx.conf:13
+2026/03/03 19:24:39 [notice] 31076#25996: signal process started
+2026/03/03 19:24:39 [notice] 21832#19748: signal process started
+2026/03/04 08:31:13 [emerg] 31840#36520: cannot load certificate "C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt": BIO_new_file() failed (SSL: error:8000007B:system library::Unknown error:calling fopen(C:\Users\coppe\AppData\Roaming\asu-radio-controluntime\ssl\dev.crt, r) error:10080002:BIO routines::system lib)

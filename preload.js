@@ -3,8 +3,12 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("asu", {
   getConfig: () => ipcRenderer.invoke("asu:get-config"),
   saveConfig: (cfg) => ipcRenderer.invoke("asu:save-config", cfg),
+
   getButtInstallerUrl: () => ipcRenderer.invoke("asu:get-butt-installer-url"),
+
   getBillingInfo: () => ipcRenderer.invoke("asu:get-billing-info"),
+  getCheckoutUrl: () => ipcRenderer.invoke("asu:get-checkout-url"),
+
   getUrls: () => ipcRenderer.invoke("asu:get-urls"),
   getLanIp: () => ipcRenderer.invoke("asu:get-lan-ip"),
   copyText: (t) => ipcRenderer.invoke("asu:copy-text", String(t ?? "")),
