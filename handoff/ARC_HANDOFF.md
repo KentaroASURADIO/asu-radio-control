@@ -360,3 +360,39 @@ ARCは段階進化型プロダクト。
 <!-- DESIGN_END -->
 
 ## Snapshots (append-only)
+## 2026-03-06 進捗
+
+### Full House 機能 実装完了
+
+Nginx limit_conn による同時接続制限を実装。
+
+テスト設定
+
+limit_conn arc_global_seats 2;
+
+テスト結果
+
+1. 2接続で満席状態作成
+2. listen → Full Houseページへ遷移
+3. Try again → listenへ復帰
+4. 接続解放後 → 正常再生
+
+理想挙動確認。
+
+### 本番設定
+
+limit_conn arc_global_seats 500;
+
+### 次タスク
+
+初期設定画面の
+
+StationName
+
+を
+
+listen.html の
+
+<h2 id="station">
+
+へ反映させる。
