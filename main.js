@@ -771,17 +771,207 @@ function genStationId(){
 
 function ensureTrialInitialized(cfg){
   const b = cfg.billing || (cfg.billing = {});
+  const t = b.trial || (b.trial = {});
 
-  // ★ stationId を必ず持たせる（URL不変原則の根幹）
-  if (!b.stationId || !String(b.stationId).trim()) {
-    b.stationId = genStationId();
+  if (!t.startedAt) t.startedAt = null;
+  if (!t.endsAt) t.endsAt = null;
+  if (typeof b.status !== "string" || !b.status) b.status = "none";
+
+  return b;
+}
+
+function ensureAnalyticsInitialized(cfg){
+  const a = cfg.analytics || (cfg.analytics = {});
+  if (typeof a.totalListeningSessions !== "number") a.totalListeningSessions = 0;
+  if (!a.nginxAccess) a.nginxAccess = {};
+  if (typeof a.nginxAccess.offset !== "number") a.nginxAccess.offset = 0;
+  if (typeof a.nginxAccess.fileId !== "string") a.nginxAccess.fileId = "";
+  if (typeof a.nginxAccess.lastScanAt !== "string") a.nginxAccess.lastScanAt = "";
+  if (!a.nginxAccess.recentSessions || typeof a.nginxAccess.recentSessions !== "object") {
+    a.nginxAccess.recentSessions = {};
+  }
+  return a;
+}
+
+function getNginxAccessLogPath(userDataDir){
+  return path.join(userDataDir, "runtime", "logs", "stream_access.log");
+}
+
+function getAccessLogFileId(stat){
+  try{
+    return `${stat.dev || ""}:${stat.ino || ""}:${stat.size || 0}:${stat.mtimeMs || 0}`;
+  }catch(_){
+    return "";
+  }
+}
+
+function parseNginxAccessTimeToMs(raw) {
+  try {
+    const m = String(raw || "").match(
+      /^(\d{2})\/([A-Za-z]{3})\/(\d{4}):(\d{2}):(\d{2}):(\d{2}) ([+-]\d{4})$/
+    );
+    if (!m) return null;
+
+    const [, dd, monStr, yyyy, hh, mm, ss, tz] = m;
+    const months = {
+      Jan: "01", Feb: "02", Mar: "03", Apr: "04", May: "05", Jun: "06",
+      Jul: "07", Aug: "08", Sep: "09", Oct: "10", Nov: "11", Dec: "12"
+    };
+    const mon = months[monStr];
+    if (!mon) return null;
+
+    const tzNorm = `${tz.slice(0, 3)}:${tz.slice(3, 5)}`;
+    const iso = `${yyyy}-${mon}-${dd}T${hh}:${mm}:${ss}${tzNorm}`;
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? ms : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function cleanupRecentSessions(recentSessions, nowMs, windowMs) {
+  const out = {};
+  if (!recentSessions || typeof recentSessions !== "object") return out;
+
+  for (const [key, lastMs] of Object.entries(recentSessions)) {
+    if (!Number.isFinite(lastMs)) continue;
+    if ((nowMs - lastMs) <= windowMs) {
+      out[key] = lastMs;
+    }
+  }
+  return out;
+}
+
+function normalizeSessionKeyPart(v){
+  if (v == null) return "-";
+  const s = String(v).trim();
+  return s || "-";
+}
+
+function countSessionStartsFromAccessChunk(text, previousRecentSessions = {}, sessionWindowSec = 30){
+  if (!text) {
+    return {
+      count: 0,
+      recentSessions: cleanupRecentSessions(previousRecentSessions, Date.now(), Math.max(1, Number(sessionWindowSec || 30)) * 1000)
+    };
   }
 
-  const t = b.trial || (b.trial = {});
-  if (!t.startedAt){
-    t.startedAt = isoNow();
-    t.endsAt = addDaysISO(t.startedAt, 30);
-    b.status = "trial";
+  const windowMs = Math.max(1, Number(sessionWindowSec || 30)) * 1000;
+  const recentSessions = { ...(previousRecentSessions || {}) };
+  const lines = String(text || "").split(/\r?\n/);
+
+  let count = 0;
+  let latestSeenMs = 0;
+
+  for (const line of lines) {
+    if (!line || !line.trim()) continue;
+    if (!line.includes('"GET /asuradio')) continue;
+
+    const m = line.match(
+      /^(\S+)\s+\S+\s+\S+\s+\[([^\]]+)\]\s+"([^"]*)"\s+(\d{3})\s+\S+\s+"([^"]*)"\s+"([^"]*)"/
+    );
+    if (!m) continue;
+
+    const ip = normalizeSessionKeyPart(m[1]);
+    const rawTime = m[2] || "";
+    const request = m[3] || "";
+    const status = Number(m[4] || 0);
+    const referer = normalizeSessionKeyPart(m[5]);
+    const userAgent = normalizeSessionKeyPart(m[6]);
+
+    if (!request.startsWith("GET /asuradio")) continue;
+    if (status !== 200 && status !== 206) continue;
+
+    const tsMs = parseNginxAccessTimeToMs(rawTime);
+    if (!Number.isFinite(tsMs)) continue;
+
+    if (tsMs > latestSeenMs) latestSeenMs = tsMs;
+
+    const sessionKey = `${ip}|${userAgent}|${referer}`;
+    const prevMs = recentSessions[sessionKey];
+
+    if (!Number.isFinite(prevMs) || (tsMs - prevMs) > windowMs) {
+      count += 1;
+    }
+
+    recentSessions[sessionKey] = tsMs;
+  }
+
+  const pruneBaseMs = latestSeenMs || Date.now();
+
+  return {
+    count,
+    recentSessions: cleanupRecentSessions(recentSessions, pruneBaseMs, windowMs)
+  };
+}
+
+function syncAnalyticsFromAccessLog(userDataDir, cfg){
+  const a = ensureAnalyticsInitialized(cfg);
+  const logPath = getNginxAccessLogPath(userDataDir);
+
+  try{
+    if (!fs.existsSync(logPath)){
+      a.nginxAccess.lastScanAt = new Date().toISOString();
+      return { added: 0, total: a.totalListeningSessions, logMissing: true };
+    }
+
+    const stat = fs.statSync(logPath);
+    const currentFileId = getAccessLogFileId(stat);
+
+    let offset = Number(a.nginxAccess.offset || 0);
+
+    // ログローテート / truncate 対策
+    if ((a.nginxAccess.fileId && a.nginxAccess.fileId !== currentFileId) || offset > stat.size){
+      offset = 0;
+      a.nginxAccess.recentSessions = {};
+    }
+
+    let added = 0;
+
+    if (stat.size > offset){
+      const len = stat.size - offset;
+      const fd = fs.openSync(logPath, "r");
+      try {
+        const buf = Buffer.alloc(len);
+        fs.readSync(fd, buf, 0, len, offset);
+        const chunk = buf.toString("utf8");
+
+        const result = countSessionStartsFromAccessChunk(
+          chunk,
+          a.nginxAccess.recentSessions || {},
+          30
+        );
+
+        added = Number(result.count || 0);
+        a.nginxAccess.recentSessions = result.recentSessions || {};
+      } finally {
+        fs.closeSync(fd);
+      }
+    } else {
+      a.nginxAccess.recentSessions = cleanupRecentSessions(
+        a.nginxAccess.recentSessions || {},
+        Date.now(),
+        30000
+      );
+    }
+
+    a.totalListeningSessions = Number(a.totalListeningSessions || 0) + added;
+    a.nginxAccess.offset = stat.size;
+    a.nginxAccess.fileId = currentFileId;
+    a.nginxAccess.lastScanAt = new Date().toISOString();
+
+    return {
+      added,
+      total: a.totalListeningSessions,
+      logMissing: false
+    };
+  } catch (e){
+    a.nginxAccess.lastScanAt = new Date().toISOString();
+    return {
+      added: 0,
+      total: Number(a.totalListeningSessions || 0),
+      error: String(e && e.message || e)
+    };
   }
 }
 
@@ -808,9 +998,33 @@ function shouldBlockPublic(cfg){
   return (cfg.billing?.status !== "active");
 }
 
+function generateDeviceId(){
+  const rnd = Math.random().toString(16).slice(2);
+  const t = Date.now().toString(16);
+  return "dev_" + rnd + t;
+}
+
+function ensureDeviceInitialized(cfg){
+  if (!cfg || typeof cfg !== "object") return false;
+  if (!cfg.device || typeof cfg.device !== "object") cfg.device = {};
+  if (!cfg.device.deviceId) {
+    cfg.device.deviceId = generateDeviceId();
+    return true;
+  }
+  return false;
+}
+
 async function renderConfigsIfNeeded(runtimeDir, appConfig) {
 const iceConf = path.join(runtimeDir, "icecast", "icecast.xml");
   const ngxConf = path.join(runtimeDir, "nginx", "nginx.conf");
+
+  const listenTpl = resPath("templates", "nginx", "html", "listen.html");
+  const listenOut = path.join(runtimeDir, "nginx", "html", "listen.html");
+  const { loadPublicConfig } = require("./config");
+  const userDataDir = app.getPath("userData");
+  const pubRes = loadPublicConfig(userDataDir);
+  const publicCfg = (pubRes && pubRes.ok) ? pubRes.config : { public: { stationName: "" } };
+  const resolvedStationName = publicCfg?.public?.stationName || appConfig?.station?.name || "AsuRadio";
 
   if (!fs.existsSync(iceConf) || process.env.FORCE_REGEN === "1") {
     // 笘・蛻晏屓縺縺醍函謌・竊・莉･蠕悟崋螳夲ｼ・eytar・・
@@ -841,20 +1055,28 @@ DATA_DIR: toNginxPath(runtimeDir),
       b.marketPriceJPY = calcMarketPriceJPY(b.adoptionCount);
     } catch (_) {}
 
-    writeFromTemplate(
+      writeFromTemplate(
       resPath("templates", "nginx", "nginx.conf"),
       ngxConf,
       {
         publicGateEnabled: shouldBlockPublic(appConfig),
         DATA_DIR: toNginxPath(runtimeDir),
         ICECAST_PORT: 8000,
-        NGINX_HTTP_PORT: 8080, // 蛻晄悄縺ｯ讓ｩ髯蝉ｸ崎ｦ√・8080・・0/443縺ｯ蠕後〒・・
+        NGINX_HTTP_PORT: 8080,
         NGINX_HTTPS_PORT: 8443,
-           SSL_CERT: toNginxPath(path.join(runtimeDir, "ssl", "dev.crt")),
+        SSL_CERT: toNginxPath(path.join(runtimeDir, "ssl", "dev.crt")),
         SSL_KEY:  toNginxPath(path.join(runtimeDir, "ssl", "dev.key")),
       }
     );
   }
+
+  writeFromTemplate(
+    listenTpl,
+    listenOut,
+    {
+stationName: resolvedStationName,
+    }
+  );
 
   return { iceConf, ngxConf };
 }
@@ -1019,6 +1241,20 @@ ipcMain.handle("asu:quit", async () => {
   } catch (e) {
     return { ok: false, error: String(e) };
   }
+});
+
+ipcMain.handle("asu:input-box", async (_evt, args) => {
+  const { dialog } = require("electron");
+
+  const result = await dialog.showMessageBox({
+    type: "question",
+    buttons: ["OK"],
+    title: args?.title || "Input",
+    message: args?.message || "",
+    detail: args?.placeholder || "",
+  });
+
+  return { ok: true };
 });
 
 ipcMain.handle("asu:get-status", async () => {
@@ -1244,13 +1480,21 @@ if (!cfgRes.ok) {
 }
 
 const appConfig = cfgRes.config;
+ensureTrialInitialized(appConfig);
+ensureAnalyticsInitialized(appConfig);
+
+const deviceChanged = ensureDeviceInitialized(appConfig);
+if (deviceChanged) {
+  try { saveConfig(userDataDir, appConfig); } catch (_) {}
+}
+
 console.log("Loaded config:", appConfig);
 CURRENT_CONFIG = appConfig;
 
   const runtimeDir = getRuntimeDir();
   copyBundledBinariesIfNeeded(runtimeDir);
   const { iceConf, ngxConf } = await renderConfigsIfNeeded(runtimeDir, appConfig);
-  
+
   try {
     ensureNginxHttps(ngxConf, runtimeDir, appConfig);
   } catch (e) {
@@ -1355,13 +1599,141 @@ ipcMain.handle("asu:get-billing-info", async () => {
     cfg = null;
   }
 
-  // 最低限の戻り
-  const out = {
-    ok: true,
-    billing: (cfg && cfg.billing) ? cfg.billing : {},
-    updated: false,
-    reason: null,
-  };
+const billing = (cfg && cfg.billing) ? cfg.billing : {};
+
+const out = {
+  ok: true,
+  stationId: billing.stationId || null,
+  billing,
+  updated: false,
+  reason: null,
+};
+
+ipcMain.handle("asu:get-transfer-context", async () => {
+  try {
+    const userDataDir = app.getPath("userData");
+    const cfgRes = loadConfig(userDataDir);
+    const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
+
+    const stationId = String(cfg?.billing?.stationId || "").trim();
+    const deviceId = String(cfg?.device?.deviceId || "").trim();
+
+    return {
+      ok: true,
+      stationId: stationId || null,
+      deviceId: deviceId || null,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      error: String(e?.message || e),
+      stationId: null,
+      deviceId: null,
+    };
+  }
+});
+
+ipcMain.handle("asu:create-migration-key", async () => {
+  try {
+    const userDataDir = app.getPath("userData");
+    const cfgRes = loadConfig(userDataDir);
+    const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
+
+    const stationId = String(cfg?.billing?.stationId || "").trim();
+    const deviceId = String(cfg?.device?.deviceId || "").trim();
+    const base = String(
+      cfg?.billing?.endpointBase || "https://arc-billing-worker.arc-billing.workers.dev"
+    ).replace(/\/+$/, "");
+
+    if (!stationId) {
+      return { ok: false, error: "missing billing.stationId" };
+    }
+    if (!deviceId) {
+      return { ok: false, error: "missing device.deviceId" };
+    }
+
+    const url = `${base}/api/migration/create`;
+
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        stationId,
+        deviceId
+      })
+    });
+
+    const j = await r.json().catch(() => null);
+
+    if (!r.ok || !j?.ok) {
+      return {
+        ok: false,
+        error: (j && j.error) ? j.error : `migration create failed: status ${r.status}`
+      };
+    }
+
+    return {
+      ok: true,
+      key: j.key || null,
+      expiresAt: j.expiresAt || null
+    };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+});
+
+ipcMain.handle("asu:claim-migration", async (_evt, args = {}) => {
+  try {
+    const userDataDir = app.getPath("userData");
+    const cfgRes = loadConfig(userDataDir);
+    const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
+
+    const stationId = String(args.stationId || cfg?.billing?.stationId || "").trim();
+    const migrationKey = String(args.migrationKey || "").trim();
+    const newDeviceId = String(cfg?.device?.deviceId || "").trim();
+    const base = String(
+      cfg?.billing?.endpointBase || "https://arc-billing-worker.arc-billing.workers.dev"
+    ).replace(/\/+$/, "");
+
+    if (!stationId) return { ok: false, error: "missing stationId" };
+    if (!migrationKey) return { ok: false, error: "missing migrationKey" };
+    if (!newDeviceId) return { ok: false, error: "missing device.deviceId" };
+
+    const url = `${base}/api/migration/claim`;
+
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        stationId,
+        migrationKey,
+        newDeviceId
+      })
+    });
+
+    const j = await r.json().catch(() => null);
+
+    if (!r.ok || !j?.ok) {
+      return {
+        ok: false,
+        error: (j && j.error) ? j.error : `migration claim failed: status ${r.status}`
+      };
+    }
+
+    const billing = j.billing || {};
+
+    cfg.billing = cfg.billing || {};
+    cfg.billing.stationId = stationId;
+    if (billing.status) cfg.billing.status = billing.status;
+    if (billing.activatedAt) cfg.billing.activatedAt = billing.activatedAt;
+
+    try { saveConfig(userDataDir, cfg); } catch (_) {}
+
+    return { ok: true, billing };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+});
 
   try {
     // 2) stationId 必須
@@ -1479,6 +1851,31 @@ ipcMain.handle("asu:get-billing-status", async (_evt, args={}) => {
     return { ok:true, status:j.status, updatedAt:j.updatedAt || null };
   }catch(e){
     return { ok:false, error:String(e?.message||e) };
+  }
+});
+
+ipcMain.handle("asu:get-analytics-summary", async () => {
+  try{
+    const userDataDir = app.getPath("userData");
+    const cfg = loadConfig(userDataDir).config;
+
+    ensureAnalyticsInitialized(cfg);
+
+    const r = syncAnalyticsFromAccessLog(userDataDir, cfg);
+
+    try { saveConfig(userDataDir, cfg); } catch (_) {}
+
+    return {
+      ok: true,
+      analytics: {
+        totalListeningSessions: Number(cfg.analytics?.totalListeningSessions || 0),
+        lastAdded: Number(r?.added || 0),
+        lastScanAt: cfg.analytics?.nginxAccess?.lastScanAt || ""
+      }
+    };
+
+  }catch(e){
+    return { ok:false, error:String(e) };
   }
 });
 

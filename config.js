@@ -4,7 +4,7 @@ const path = require("path");
 const DEFAULT_CONFIG = {
   version: 1,
   station: { name: "" },
-  mode: { type: "internal" }, // "internal" | "external"
+  mode: { type: "internal" },
   network: {
     publicAccess: {
       enabled: true,
@@ -14,8 +14,18 @@ const DEFAULT_CONFIG = {
   stream: { mount: "/asuradio" },
   ports: {
     preferred: { icecast: 8000, nginxHttp: 8080, nginxHttps: 8443 }
+  },
+
+  analytics: {
+    totalListeningSessions: 0,
+    nginxAccess: {
+      offset: 0,
+      fileId: "",
+      lastScanAt: "",
+      recentSessions: {}
+    }
   }
-};
+}; 
 
 function ensureDir(p) {
   fs.mkdirSync(p, { recursive: true });

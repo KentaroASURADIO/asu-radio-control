@@ -41,10 +41,35 @@ setText("urlHttp", urls.http);
 
     console.log('[DBG getStatus]', JSON.stringify(st));
 
-    // Total Access (daily snapshot)
-    setText("totalAccessDaily", st?.totalAccess?.total ?? 0);
-    const d = st?.totalAccess?.dailyDate ?? "";
-    setText("totalAccessDate", d ? `更新: ${d} 24:00` : "更新: -");
+    // Total Listening Sessions (ARC analytics)
+    try{
+      console.log("[analytics] requesting summary...");
+      const a = await window.asu.getAnalyticsSummary();
+      console.log("[analytics] response =", a);
+
+      const total = Number(a?.analytics?.totalListeningSessions || 0);
+      setText("totalAccessDaily", total.toLocaleString("en-US"));
+
+      const raw = a?.analytics?.lastScanAt || "";
+      if (raw) {
+        const dt = new Date(raw);
+        if (!Number.isNaN(dt.getTime())) {
+          const yyyy = dt.getFullYear();
+          const mm = String(dt.getMonth() + 1).padStart(2, "0");
+          const dd = String(dt.getDate()).padStart(2, "0");
+          const hh = String(dt.getHours()).padStart(2, "0");
+          const mi = String(dt.getMinutes()).padStart(2, "0");
+          setText("totalAccessDate", `Updated: ${yyyy}-${mm}-${dd} ${hh}:${mi}`);
+        } else {
+          setText("totalAccessDate", "Updated: -");
+        }
+      } else {
+        setText("totalAccessDate", "Updated: -");
+      }
+    } catch (e) {
+      console.error("[analytics] getAnalyticsSummary failed:", e);
+      setText("totalAccessDate", "Updated: error");
+    }
 
 // Phase2: public config を入力欄へ反映（StationNameのみ）
 try {
@@ -186,8 +211,11 @@ function wire(){
 
   const bOpenHttps = el("btnOpenHttps");
   if (bOpenHttps) bOpenHttps.addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).https; await window.asu.openExternal(u); });
-  el("btnRefresh").addEventListener("click", refresh);
-  el("btnQuit").addEventListener("click", async()=>{ await window.asu.quit(); });
+  const btnRefresh = el("btnRefresh");
+if (btnRefresh) btnRefresh.addEventListener("click", refresh);
+
+const btnQuit = el("btnQuit");
+if (btnQuit) btnQuit.addEventListener("click", async()=>{ await window.asu.quit(); });
 
   // 埋め込みコードをコピー
   const btnEmbed = el("btnCopyEmbed");
@@ -363,8 +391,9 @@ if (btnSaveSetup && inputStationName) {
     try {
       // Phase2: runtime/config.json に StationName だけ保存
       const next = {
-        public: { stationName },
-      };
+  station: { name: stationName },
+  public: { stationName },
+};
 
       const r = await window.asu.saveConfig(next);
       const ok = !!(r && r.ok);
@@ -1058,6 +1087,104 @@ const checkoutBtn = document.getElementById("btnCheckout"); // ←追加（Check
 const pEl = document.getElementById("footerPrice");
 const mEl = document.getElementById("footerMarket");
 
+let sidEl = document.getElementById("footerStationId");
+let transferBtn = document.getElementById("btnTransferStation");
+let restoreBtn = document.getElementById("btnRestoreStation");
+let restoreInput = document.getElementById("restoreMigrationKey");
+let restoreRunBtn = document.getElementById("btnRestoreRun");
+if ((!sidEl || !transferBtn) && pEl && pEl.parentElement) {
+  const footerRow = document.getElementById("arcFooterLeft") || pEl.parentElement;
+
+  if (!document.getElementById("footerTransferWrap")) {
+    const wrap = document.createElement("div");
+    wrap.id = "footerTransferWrap";
+    wrap.style.display = "inline-flex";
+    wrap.style.alignItems = "center";
+    wrap.style.gap = "10px";
+    wrap.style.marginRight = "16px";
+
+    const sid = document.createElement("span");
+    sid.id = "footerStationId";
+    sid.textContent = "Station ID: --";
+
+const btn = document.createElement("button");
+btn.id = "btnTransferStation";
+btn.type = "button";
+btn.textContent = "Transfer Station";
+
+btn.style.padding = "8px 14px";
+btn.style.borderRadius = "12px";
+btn.style.background = "#2563eb";
+btn.style.color = "#ffffff";
+btn.style.fontWeight = "700";
+btn.style.border = "none";
+btn.style.cursor = "pointer";
+btn.style.boxShadow = "0 2px 6px rgba(0,0,0,0.15)";
+btn.style.transition = "all .15s ease";
+
+btn.onmouseenter = () => btn.style.background = "#1d4ed8";
+btn.onmouseleave = () => btn.style.background = "#2563eb";
+
+const restore = document.createElement("button");
+restore.id = "btnRestoreStation";
+restore.type = "button";
+restore.textContent = "Restore Station";
+
+restore.style.padding = "8px 14px";
+restore.style.borderRadius = "12px";
+restore.style.background = "#059669";
+restore.style.color = "#ffffff";
+restore.style.fontWeight = "700";
+restore.style.border = "none";
+restore.style.cursor = "pointer";
+restore.style.boxShadow = "0 2px 6px rgba(0,0,0,0.15)";
+restore.style.transition = "all .15s ease";
+
+restore.onmouseenter = () => restore.style.background = "#047857";
+restore.onmouseleave = () => restore.style.background = "#059669";
+const restoreInputEl = document.createElement("input");
+restoreInputEl.id = "restoreMigrationKey";
+restoreInputEl.type = "text";
+restoreInputEl.placeholder = "Migration Key";
+restoreInputEl.style.display = "none";
+restoreInputEl.style.padding = "8px 12px";
+restoreInputEl.style.borderRadius = "10px";
+restoreInputEl.style.border = "1px solid #cbd5e1";
+restoreInputEl.style.minWidth = "220px";
+
+const restoreRun = document.createElement("button");
+restoreRun.id = "btnRestoreRun";
+restoreRun.type = "button";
+restoreRun.textContent = "Run Restore";
+restoreRun.style.display = "none";
+restoreRun.style.padding = "8px 14px";
+restoreRun.style.borderRadius = "12px";
+restoreRun.style.background = "#047857";
+restoreRun.style.color = "#ffffff";
+restoreRun.style.fontWeight = "700";
+restoreRun.style.border = "none";
+restoreRun.style.cursor = "pointer";
+restoreRun.style.boxShadow = "0 2px 6px rgba(0,0,0,0.15)";
+restoreRun.style.transition = "all .15s ease";
+
+restoreRun.onmouseenter = () => restoreRun.style.background = "#065f46";
+restoreRun.onmouseleave = () => restoreRun.style.background = "#047857";
+wrap.appendChild(sid);
+wrap.appendChild(btn);
+wrap.appendChild(restore);
+wrap.appendChild(restoreInputEl);
+wrap.appendChild(restoreRun);
+
+footerRow.prepend(wrap);
+  }
+
+  sidEl = document.getElementById("footerStationId");
+  transferBtn = document.getElementById("btnTransferStation");
+restoreBtn = document.getElementById("btnRestoreStation");
+restoreInput = document.getElementById("restoreMigrationKey");
+restoreRunBtn = document.getElementById("btnRestoreRun");
+}
+
 // ===== TRIAL TOP BAR =====
 let trialActive = false;
 
@@ -1100,7 +1227,115 @@ if (checkoutBtn) {
   };
 }
 
-// ===== FOOTER（価格のみ）=====
+// ===== FOOTER =====
+if (sidEl) {
+  sidEl.textContent = "Station ID: " + ((b && (b.stationId || b.billing?.stationId)) ? (b.stationId || b.billing.stationId) : "--");
+}
+
+if (transferBtn && !transferBtn.dataset.bound) {
+  transferBtn.dataset.bound = "1";
+  transferBtn.addEventListener("click", async () => {
+    try {
+      const r = await window.asu.getTransferContext();
+      if (!r || !r.ok) {
+        throw new Error((r && r.error) ? r.error : "transfer context unavailable");
+      }
+
+      const stationId = r.stationId || "--";
+      const deviceId = r.deviceId || "--";
+
+const k = await window.asu.createMigrationKey();
+if (!k || !k.ok) {
+  throw new Error((k && k.error) ? k.error : "key generation failed");
+}
+
+const key = k.key || "ARC-????-????-????";
+
+await window.asu.copyText(key);
+
+window.alert(
+  "Transfer Station\n\n" +
+  "Station ID: " + stationId + "\n" +
+  "Device ID: " + deviceId + "\n\n" +
+  "Migration Key:\n" + key + "\n\n" +
+  "(Copied to clipboard)"
+);
+
+    } catch (e) {
+      window.alert("Transfer Station failed: " + String(e?.message || e));
+    }
+  });
+}
+
+if (restoreBtn && !restoreBtn.dataset.bound) {
+  restoreBtn.dataset.bound = "1";
+  restoreBtn.addEventListener("click", () => {
+    if (!restoreInput || !restoreRunBtn) return;
+
+    const showing = restoreInput.style.display !== "none";
+    restoreInput.style.display = showing ? "none" : "";
+    restoreRunBtn.style.display = showing ? "none" : "";
+
+    if (!showing) {
+      restoreInput.focus();
+    }
+  });
+}
+
+if (restoreRunBtn && !restoreRunBtn.dataset.bound) {
+  restoreRunBtn.dataset.bound = "1";
+  restoreRunBtn.addEventListener("click", async () => {
+    try {
+      if (!restoreInput) throw new Error("restore input missing");
+
+      const migrationKey = String(restoreInput.value || "").trim();
+      if (!migrationKey) {
+        throw new Error("migration key required");
+      }
+
+      const ctx = await window.asu.getTransferContext();
+      if (!ctx || !ctx.ok) {
+        throw new Error((ctx && ctx.error) ? ctx.error : "transfer context unavailable");
+      }
+
+      const stationId = String(ctx.stationId || "").trim();
+      if (!stationId) {
+        throw new Error("stationId missing");
+      }
+
+      const r = await window.asu.claimMigration({ stationId, migrationKey });
+      if (!r || !r.ok) {
+        throw new Error((r && r.error) ? r.error : "restore failed");
+      }
+
+      restoreInput.value = "";
+      restoreInput.style.display = "none";
+      restoreRunBtn.style.display = "none";
+
+      if (sidEl) {
+        sidEl.textContent = "Station ID: " + stationId;
+      }
+
+      window.alert(
+        "Restore Station\n\n" +
+        "Station restored successfully.\n" +
+        "Station ID: " + stationId
+      );
+
+      try {
+        await refreshStatus();
+      } catch (_) {}
+
+      setTimeout(() => {
+        location.reload();
+      }, 300);
+
+    } catch (e) {
+      window.alert("Restore Station failed: " + String(e?.message || e));
+    }
+  });
+}
+
 if (pEl) {
   pEl.textContent = locked ? ("¥" + locked.toLocaleString() + " / mo") : "¥-- / mo";
 }

@@ -147,12 +147,6 @@
 
 .dev-only{display:none!important;}
 
-#arcFooter{
-  background:#ffffff;
-  color:#111827;
-  font-weight:600;
-}
-
 #arcFooter span{
   color:#111827;
   opacity:1 !important;
@@ -168,6 +162,225 @@
   font-weight:900;
 }
 
+.topbarMain{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  width:100%;
+}
+
+.topbarBrand{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+
+.brandSlot{
+  width:44px;
+  height:44px;
+  border-radius:10px;
+  background:linear-gradient(180deg, #4b5563 0%, #111827 100%);
+  flex:0 0 44px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+}
+
+.brandSlot img{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  display:block;
+}
+
+.topbarTitle{
+  font-size:18px;
+  font-weight:800;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  line-height:1;
+  white-space:nowrap;
+}
+
+.topbarActions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  min-width:72px;
+}
+
+.arcActionBtn{
+  appearance:none;
+  border:1px solid #22c55e;
+  background:linear-gradient(180deg, rgba(55,65,81,.96) 0%, rgba(17,24,39,.98) 100%);
+  color:#f9fafb;
+  border-radius:12px;
+  padding:10px 14px;
+  font-size:13px;
+  font-weight:800;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  line-height:1;
+  cursor:pointer;
+}
+
+.mainStatValue{
+  font-size:46px;
+  line-height:1;
+  font-weight:900;
+  letter-spacing:.01em;
+  margin-top:10px;
+  margin-bottom:12px;
+}
+
+#mainStatsCard{
+  margin-left:148px;
+  width:calc(100% - 164px);
+  max-width:820px;
+}
+
+#listenerMini{
+  position:fixed !important;
+  left:20px;
+  top:22px;
+  width:116px;
+  min-height:112px;
+  margin:0 !important;
+  padding:14px 16px !important;
+  display:block !important;
+  border:none !important;
+  border-radius:16px !important;
+  background:linear-gradient(180deg,#374151 0%,#111827 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.05),
+    0 10px 28px rgba(0,0,0,.25);
+  z-index:40;
+  box-sizing:border-box;
+}
+
+#timeMini{
+  position:fixed;
+  left:20px;
+  top:148px;
+  width:116px;
+  min-height:112px;
+  padding:14px 16px;
+  border-radius:16px;
+  background:linear-gradient(180deg,#374151 0%,#111827 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.05),
+    0 10px 28px rgba(0,0,0,.25);
+  z-index:40;
+  box-sizing:border-box;
+}
+
+#timeMini .miniLabel{
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.10em;
+  opacity:.9;
+  text-transform:uppercase;
+}
+
+#clockTime{
+  font-size:24px;
+  line-height:1;
+  font-weight:900;
+  margin-top:8px;
+  margin-bottom:10px;
+}
+
+#clockDate{
+  font-size:11px;
+  opacity:.62;
+  line-height:1.35;
+}
+
+#listenerMini .miniLabel{
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.10em;
+  opacity:.9;
+  text-transform:uppercase;
+}
+
+#listenerMini #listenerNumber{
+  font-size:50px !important;
+  line-height:1;
+  font-weight:900;
+  margin-top:6px;
+}
+
+#topBar,
+#mainStatsCard,
+.wrap{
+  margin-left:180px;
+  width:calc(100% - 200px);
+  box-sizing:border-box;
+}
+
+#mainStatsCard{
+  max-width:700px;
+  min-height:132px;
+}
+
+.wrap{
+  max-width:none;
+}
+
+#buttTopArea{
+  margin-top:12px !important;
+  margin-left:0 !important;
+  max-width:none !important;
+}
+
+#btnShowButtCard{
+  margin:0 !important;
+}
+#arcFooter{
+  display:flex !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:12px !important;
+}
+
+#arcFooterLeft{
+  display:flex !important;
+  align-items:center !important;
+  gap:10px !important;
+  flex-wrap:nowrap !important;
+  white-space:nowrap !important;
+  min-width:0;
+}
+
+#arcFooterRight{
+  display:flex !important;
+  align-items:center !important;
+  gap:10px !important;
+  flex-wrap:nowrap !important;
+  white-space:nowrap !important;
+  margin-left:auto !important;
+}
+
+#footerTransferWrap{
+  display:flex !important;
+  align-items:center !important;
+  gap:10px !important;
+  flex-wrap:nowrap !important;
+}
+
+#footerTransferWrap button,
+#footerTransferWrap input{
+  flex:0 0 auto;
+}
+
+#restoreMigrationKey{
+  width:180px !important;
+}
  </style>
 </head>
 <body>
@@ -202,36 +415,40 @@
   
   <div id="headerRow">
 <!-- Listener mini -->
-  <div id="listenerMini" style="margin:10px 16px 0; padding:10px 12px; border-radius:14px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.06); display:inline-block;">
-    <div style="opacity:.75; font-size:12px; letter-spacing:2px; font-weight:800;">LISTENER</div>
-    <div id="listenerNumber" style="font-size:34px; line-height:1; font-weight:900;">0</div>
-  </div>
+<div id="listenerMini">
+  <div class="miniLabel">LISTENERS</div>
+  <div id="listenerNumber">0</div>
+</div>
+
+<div id="timeMini">
+  <div class="miniLabel">TIME</div>
+  <div id="clockTime">--:--</div>
+  <div id="clockDate">----</div>
+</div>
+
 <!-- ===== Broadcast Banner ===== -->
   <div id="topBar" class="topbar warn">
-    <div class="topbarTitle">asu-radio-control</div>
-      </div>
 
-    <!-- トータルアクセス（日次確定） -->
-    <div class="card">
-      <div class="row">
-        <div class="title">トータルアクセス</div>
-        <span id="totalAccessDate" class="badge">更新: -</span>
-      </div>
-      <div id="totalAccessDaily" style="font-size:34px; line-height:1; font-weight:900;">0</div>
-      <div class="info">/asuradio の成功アクセス（200/206）を日次で積み上げ</div>
+<div class="topbarMain">
+  <div class="topbarBrand">
+    <div class="brandSlot">
+      <img src="assets/arc-logo.png" alt="ARC logo">
     </div>
+    <div class="topbarTitle">ASU RADIO CONTROL</div>
+  </div>
+  <div class="topbarActions">
+    <button id="btnOpenSetup" type="button" class="arcActionBtn">SET UP ARC</button>
+  </div>
+</div>
 
-<div class="wrap">
-    <div class="top">
-      <div>
-        <h1>asu-radio-control</h1>
-        <div class="muted">最終更新: <span id="lastUpdate">-</span></div>
-      </div>
-      <div class="btns" style="margin:0">
-        <button id="btnRefresh">更新</button>
-<button id="btnQuit" class="danger">終了</button>        
-      </div>
-    </div>
+<div class="card" id="mainStatsCard">
+  <div class="row">
+    <div class="title">TOTAL PLAYS</div>
+    <span id="totalAccessDate" class="badge">UPDATED: -</span>
+  </div>
+  <div id="totalAccessDaily" class="mainStatValue">0</div>
+  <div class="info">Successful /asuradio stream requests (200 / 206)</div>
+</div>
 
 <!-- ===================== -->
 <!-- BUTT top (always here) -->
@@ -451,11 +668,13 @@
 <!-- ===== ARC Footer (Price only) ===== -->
 <div id="arcFooter" style="position:fixed;left:0;right:0;bottom:0;z-index:9999;
   background:#ffffff;border-top:1px solid #e5e7eb;padding:10px 12px;
-  display:flex;gap:10px;align-items:center;justify-content:flex-end;
+  display:flex;gap:10px;align-items:center;justify-content:space-between;
   font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;">
-  <span id="footerPrice" style="font-weight:900;">¥-- / mo</span>
-  <span id="footerMarket" style="opacity:.75;">Market ¥--</span>
-</div>
+  <div id="arcFooterLeft" style="display:flex;gap:10px;align-items:center;"></div>
+  <div id="arcFooterRight" style="display:flex;gap:10px;align-items:center;margin-left:auto;">
+    <span id="footerPrice" style="font-weight:900;">¥-- / mo</span>
+    <span id="footerMarket" style="opacity:.75;">Market ¥--</span>
+  </div>
 
 <!-- ===== /ARC Footer ===== -->
   <script src="./renderer.js"></script>

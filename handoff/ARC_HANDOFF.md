@@ -396,3 +396,725 @@ listen.html の
 <h2 id="station">
 
 へ反映させる。
+## 2026-03-06 追記
+
+### StationName の listen 反映 完了
+
+初期設定画面で保存した `public.stationName` を
+listen プレイヤー画面の `<h2 id="station">` へ反映する構造に修正完了。
+
+### 修正方針
+- `runtime/nginx/html/listen.html` の直編集はしない
+- `templates/nginx/html/listen.html` を真実のソースとする
+- `main.js` の `renderConfigsIfNeeded()` で `loadPublicConfig(userDataDir)` を読み、
+  `public.stationName` を runtime 側へ描画する
+
+### 設計整理
+- 今回の局名の正は `public.stationName`
+- `station.name` 保存拡張は今回は採用しない
+- `public.slug` / `public.baseUrl` はこのタスクでは不要
+
+### 反映確認
+runtime 出力で以下を確認済み
+
+```html
+<h2 id="station">ASURADIO.SHINJO.jp</h2>
+
+ARC 憲章追記
+Analytics / Total Listening Sessions 実装状況
+
+更新日: 2026-03-06
+
+1. 現在の到達状態
+
+ARC の管理画面に表示される 「トータルアクセス」カード を
+Nginx の実ログと接続することに成功した。
+
+真実のデータソースは以下。
+
+runtime/logs/stream_access.log
+
+このログは Nginx の
+
+GET /asuradio
+
+ストリームアクセスを記録しており、ARC はこのログを解析して
+累計アクセス数を算出する。
+
+現在の処理は以下。
+
+stream_access.log
+↓
+GET /asuradio
+↓
+HTTP 200 / 206
+↓
+成功アクセスとしてカウント
+↓
+config.json analytics.totalListeningSessions に保存
+↓
+管理画面へ表示
+
+UI表示は 完全に動作確認済み。
+
+2. 現在の指標の意味
+
+現在の値は Total Listening Sessions ではない。
+
+実際は以下の指標に近い。
+
+Total Stream Requests
+
+理由
+
+ストリーム再生中は
+同一リスナーでも複数回の
+
+GET /asuradio
+
+が発生する。
+
+例
+
+10:13:41 GET /asuradio
+10:13:42 GET /asuradio
+10:13:43 GET /asuradio
+10:13:44 GET /asuradio
+
+これは 同一リスナーの再生継続通信である。
+
+しかし現在の実装では
+これがすべて 個別アクセスとしてカウントされる。
+
+そのため
+
+トータルアクセス = 再生開始回数
+
+ではない。
+
+3. 次段階の設計（Session化）
+
+ARCの目標指標は
+
+Total Listening Sessions
+
+つまり
+
+再生開始回数
+
+である。
+
+そのため次のルールで Session化 を行う。
+
+Session定義
+
+以下の組み合わせを同一リスナーとみなす
+
+IP
+User-Agent
+Referer
+Session window
+
+同一リスナーが
+
+30秒以内
+
+に発生させた複数の
+
+GET /asuradio
+
+は 1セッションとしてカウントする
+
+例
+
+現在
+
+GET /asuradio
+GET /asuradio
+GET /asuradio
+GET /asuradio
+
+↓
+
+Session化
+
+1 Listening Session
+4. この方式を採用する理由
+
+理由1
+ストリーミング通信の再接続や分割GETを吸収できる
+
+理由2
+実装が軽く、ログ処理が高速
+
+理由3
+営業指標として十分な精度
+
+理由4
+Google Analytics 等の「セッション」概念に近い
+
+5. ARC の最終Analytics指標
+
+ARC が提供する標準指標
+
+LISTENER
+現在同時接続数
+(Icecast)
+
+TOTAL LISTENING SESSIONS
+累計再生開始数
+(Nginx access log)
+
+LAST UPDATED
+最終更新時刻
+6. Analyticsデータ保存場所
+config.json
+
+構造
+
+analytics
+ ├ totalListeningSessions
+ └ nginxAccess
+      ├ offset
+      ├ fileId
+      └ lastScanAt
+7. ARC の哲学
+
+ARC の analytics は
+
+軽量
+ローカル
+依存なし
+
+である。
+
+ARC は
+
+Google Analytics
+Cloud Analytics
+外部サービス
+
+には依存しない。
+
+理由
+
+小規模局でも導入可能
+
+オフラインでも動作
+
+個人情報を扱わない
+
+ARC単体で完結
+
+8. 現在の実装状態
+機能	状態
+stream_access.log取得	完了
+UI表示	完了
+config保存	完了
+Session化	未実装
+9. 次の実装タスク
+
+次の修正
+
+countSessionStartsFromAccessChunk()
+
+を
+
+Session解析アルゴリズム
+
+に置換する。
+
+処理
+
+access.log
+↓
+/asuradio抽出
+↓
+IP / UA / Referer
+↓
+30秒window
+↓
+session生成
+↓
+totalListeningSessions++
+10. この機能の重要性
+
+この機能は ARC の
+
+営業用指標
+
+になる。
+
+放送局は
+
+累計再生数
+
+をスポンサーに提示する。
+
+そのため
+
+Total Listening Sessions
+
+は ARC の 最重要 analytics 指標である。
+
+2026-03-06 Analytics Session化 実装 完了
+
+完了内容:
+- countSessionStartsFromAccessChunk() を Session解析アルゴリズムへ置換
+- 対象は GET /asuradio の 200 / 206
+- session key は IP + User-Agent + Referer
+- 30秒以内の連続アクセスは 1 Listening Session として集約
+- recentSessions を保存し、scan境界またぎも吸収
+- UI上でトータルアクセス表示確認済み
+- app.json への永続保存確認済み
+
+保存先:
+C:\Users\coppe\AppData\Roaming\asu-radio-control\config\app.json
+
+保存確認:
+analytics.totalListeningSessions = 88
+analytics.nginxAccess.offset 保存済み
+analytics.nginxAccess.fileId 保存済み
+analytics.nginxAccess.lastScanAt 保存済み
+analytics.nginxAccess.recentSessions 保存済み
+
+結論:
+Total Stream Requests ではなく
+Total Listening Sessions に近い営業指標へ移行完了
+
+2026-03-06 追記
+Station Transfer / Restore 実装完了
+
+ARC の PC間引き継ぎ構造の中核である
+Station Transfer / Restore を実装完了。
+
+目的
+
+ARC を PC依存 ではなく
+局ID（stationId）依存 へ移行する。
+
+これにより
+
+PCが故障しても復旧可能
+
+契約状態を維持
+
+固定URLを維持
+
+配信継続性を確保
+
+を実現する。
+
+実装済み内容
+1. deviceId 導入
+
+ローカル app.json に device.deviceId を自動生成・保存。
+
+保存先
+
+C:\Users\coppe\AppData\Roaming\asu-radio-control\config\app.json
+
+構造例
+
+"device": {
+  "deviceId": "dev_6dcbc6fcdbccd819cc1eead9f"
+}
+
+これにより
+
+stationId = 局
+
+deviceId = 端末
+
+の分離が成立。
+
+2. Transfer Station UI 追加
+
+フッター左に以下を追加。
+
+Station ID 表示
+
+Transfer Station ボタン
+
+Restore Station ボタン
+
+Migration Key 入力欄
+
+Run Restore ボタン
+
+UI方針
+
+左 = 局/移行情報
+
+右 = 価格情報
+
+という ARC の構造に整理。
+
+3. Migration Key 発行
+
+Transfer Station で
+Cloudflare Worker の
+
+POST /api/migration/create
+
+を呼び出し、
+
+ARC-XXXX-XXXX-XXXX
+
+形式の Migration Key を発行。
+
+特徴
+
+15分TTL
+
+KV保存
+
+クリップボード自動コピー
+
+stationId / deviceId 紐付け
+
+確認済み。
+
+4. Cloudflare Worker API 追加
+
+Worker:
+
+arc-billing-worker.arc-billing.workers.dev
+
+に以下を実装。
+
+create
+POST /api/migration/create
+
+役割
+
+stationId
+
+deviceId
+
+を受け取り、一時 Migration Key を発行し KV に保存。
+
+claim
+POST /api/migration/claim
+
+役割
+
+stationId
+
+migrationKey
+
+newDeviceId
+
+を受け取り、Worker 側で key を検証し、
+局所有端末を新PCへ切替。
+
+更新項目
+
+ownership.ownerDeviceId
+ownership.lastTransferredAt
+5. Restore Station 実装
+
+ARC 側で Restore Station → Run Restore により、
+
+stationId
+
+migrationKey
+
+を元に claim API を実行し、復元成功を確認。
+
+成功メッセージ確認済み。
+
+Restore Station
+Station restored successfully.
+Station ID: d3a1b071239a
+6. UI自動同期
+
+Restore 成功時に
+
+Station ID 表示を即時更新
+
+入力欄を閉じる
+
+refreshStatus()
+
+location.reload()
+
+で UI全体を同期する構造を追加。
+
+これにより Restore 後の見た目と内部状態のズレを抑制。
+
+実装上の重要整理
+stationId の真実
+
+現在の固定公開URL構造は slug ではなく stationId ベース。
+
+例
+
+https://asuradiocontrol.live/u/3114c8432530/listen
+
+したがって URL固定原則は
+stationId により維持される。
+
+Worker KV キー整理
+
+handleStatus() は
+
+station:${stationId}
+
+を真実としているため、
+claim 側も同じキー体系へ統一済み。
+
+今回完成したことの意味
+
+ARC はこれにより
+
+PC依存 → 局ID依存
+
+へ一段進んだ。
+
+運用フローは次の通り。
+
+旧PC
+Transfer Station
+↓
+Migration Key 発行
+↓
+新PC
+Restore Station
+↓
+Migration Key 入力
+↓
+claim
+↓
+局復旧
+
+これにより
+
+PC故障時の復旧
+
+新PC移行
+
+契約状態維持
+
+固定URL維持
+
+が成立。
+
+現時点の残課題
+1. 旧PCの公開停止自動化
+
+現在は Worker 側 ownership 更新までは通るが、
+旧PC側が ownership mismatch を検知して
+
+publicAccess disabled
+LAN-only
+
+へ落ちる処理は未完。
+
+2. Restore UI の本格化
+
+現状は最小構成。
+
+将来的には
+
+モーダル化
+
+入力欄常設整理
+
+Revoke
+
+有効期限表示
+
+などを追加可能。
+
+3. Station ID 表示初期同期
+
+一部ケースでフッターの Station ID が即時反映されない場合があり、
+今後さらに同期整理余地あり。
+
+ARC思想との一致
+
+この機能は ARC の最重要思想
+
+ARCはPCではなく局を管理する
+
+を具体化した。
+
+ARC の本体はハードウェアではなく
+
+stationId
+
+である。
+
+PC は交換可能な実行端末に過ぎない。
+
+進捗評価
+
+この時点で ARC は
+
+配信
+
+HTTPS/Tunnel
+
+Trial/Stripe
+
+Analytics
+
+Station Transfer / Restore
+
+まで到達。
+
+製品完成度はさらに上がり、
+PC故障リスクに対する信用性が大きく向上した。
+
+ARC 作業方針（追加）
+1. 作業は必ず「最小単位」で進める
+
+ARC の開発では、一度に大きな変更を行わない。
+
+基本原則
+
+1変更 = 1目的
+
+1修正 = 1ファイルまたは1ブロック
+
+1ステップごとに確認
+
+禁止事項
+
+複数機能を同時に変更
+
+広範囲の置き換え
+
+全体構造の一括修正
+
+ARC は長期プロジェクトであり、
+壊れにくい開発が最優先である。
+
+2. 指示は「ピンポイント」で行う
+
+作業指示は以下の形式を原則とする。
+
+① バックアップ
+② ファイルを開く
+③ このブロックを探す
+④ この部分だけ置き換える
+⑤ 保存
+⑥ 構文チェック
+⑦ 動作確認
+
+特に重要なルール
+
+「どこでもいい」は禁止
+
+行番号またはコードブロック指定
+
+置き換え範囲を明確化
+
+全体書き換えは禁止
+
+3. 必ずバックアップを取る
+
+変更前には必ずバックアップを作成する。
+
+例
+
+Copy-Item main.js main.js.bak_xxxxx
+
+または
+
+ARC_SNAPSHOT_YYYYMMDD
+
+ARC は常に 復元可能状態を維持する。
+
+4. 作業は必ず構文チェックを通す
+
+保存後は必ず構文チェックを行う。
+
+例
+
+node -c main.js
+node -c renderer.js
+
+構文エラーを残した状態で次の作業に進まない。
+
+5. APIは必ず単体テストする
+
+ARCの外部APIは
+UIを通す前に必ず直接テストする。
+
+例
+
+Invoke-RestMethod
+curl
+
+確認順序
+
+API → 成功確認
+↓
+IPC
+↓
+UI
+
+これにより原因特定を容易にする。
+
+6. 成功状態を必ず保存する
+
+動作確認が取れた段階で
+
+Git commit
+バックアップ
+憲章更新
+
+を必ず行う。
+
+成功状態を保存することで
+いつでも安全な地点へ戻れる。
+
+7. UIは最後に作る
+
+ARCでは
+
+ロジック
+↓
+API
+↓
+IPC
+↓
+UI
+
+の順で作る。
+
+UIを先に作ると
+原因特定が困難になるため。
+
+8. ARCの最重要原則
+
+ARCは以下を最優先とする。
+
+壊れないこと > 機能が多いこと
+
+ARCは
+
+世界のコミュニティ局
+
+IT知識のない局
+
+が使用する。
+
+そのため
+
+安定性
+復旧性
+シンプルさ
+
+を最優先とする。
+
+9. 作業終了時の標準手順
+
+作業終了時は必ず以下を行う。
+
+Git保存
+バックアップ
+憲章更新
+次回作業の整理

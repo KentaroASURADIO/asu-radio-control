@@ -8,7 +8,9 @@ contextBridge.exposeInMainWorld("asu", {
 
   getBillingInfo: () => ipcRenderer.invoke("asu:get-billing-info"),
   getCheckoutUrl: () => ipcRenderer.invoke("asu:get-checkout-url"),
-
+  getTransferContext: () => ipcRenderer.invoke("asu:get-transfer-context"),
+createMigrationKey: () => ipcRenderer.invoke("asu:create-migration-key"),
+claimMigration: (args) => ipcRenderer.invoke("asu:claim-migration", args),
   getUrls: () => ipcRenderer.invoke("asu:get-urls"),
   getLanIp: () => ipcRenderer.invoke("asu:get-lan-ip"),
   copyText: (t) => ipcRenderer.invoke("asu:copy-text", String(t ?? "")),
@@ -18,6 +20,7 @@ contextBridge.exposeInMainWorld("asu", {
 
   // Trial: first listener check trigger
   trialStartIfNeeded: (meta) => ipcRenderer.invoke("asu:trial-start-if-needed", meta),
+getAnalyticsSummary: () => ipcRenderer.invoke("asu:get-analytics-summary"),
 
   getStatus: () => ipcRenderer.invoke("asu:get-status"),
   openExternal: (url) => ipcRenderer.invoke("asu:open-external", url),
