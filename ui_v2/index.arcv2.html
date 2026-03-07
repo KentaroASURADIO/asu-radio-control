@@ -98,19 +98,23 @@ SETUP YOUR ARC
 
 <section class="arc-link-panel" aria-label="Station links">
 
-  <div class="arc-link-panel__url-row">
-    <div class="arc-link-box">
+  <div class="arc-link-grid">
+
+    <div class="arc-link-box arc-link-grid__url">
       <div class="arc-link-box__label">YOUR STATION LINK</div>
       <div class="arc-link-box__value">https://your-station-link</div>
     </div>
 
-    <div class="arc-qr-box">QR</div>
-  </div>
+    <div class="arc-qr-box arc-link-grid__qr">QR</div>
 
-  <div class="arc-link-panel__actions">
-    <button type="button" class="arc-link-button">COPY LINK</button>
-    <button type="button" class="arc-link-button">COPY LOCAL LINK</button>
-    <button type="button" class="arc-link-button">COPY EMBED CODE</button>
+    <div class="arc-link-panel__bottom arc-link-grid__buttons">
+      <button type="button" class="arc-link-button">COPY LINK</button>
+      <button type="button" class="arc-link-button">COPY LOCAL LINK</button>
+      <button type="button" class="arc-link-button">COPY EMBED CODE</button>
+    </div>
+
+<div class="arc-runtime-box" id="arcRuntimeBox">ACCESS FLOW</div>
+
   </div>
 
 </section>
@@ -120,9 +124,31 @@ SETUP YOUR ARC
 </main>
 
 </div>
+
+<footer class="arc-footer" aria-label="ARC footer">
+
+  <div class="arc-footer-left">
+    <button class="arc-footer-backup">
+      BACKUP STATION
+    </button>
+  </div>
+
+  <div class="arc-footer-center">
+    Powered by ASURADIO.jp
+  </div>
+
+  <div class="arc-footer-right">
+    <span class="arc-footer-plan">
+      PLAN — / month
+    </span>
+  </div>
+
+</footer>
+
 </div>
 
 </div>
 
 </body>
 </html>
+
