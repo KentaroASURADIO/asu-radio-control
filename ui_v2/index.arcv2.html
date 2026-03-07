@@ -47,7 +47,50 @@ SETUP YOUR ARC
 </div>
 
 </header>
+<div class="arc-layout">
 
+  <aside class="arc-left-hud" aria-label="ARC left hud">
+
+    <section class="arc-hud-card arc-hud-card--time">
+      <div class="arc-hud-label">LOCAL TIME</div>
+<div class="arc-hud-value arc-hud-value--time" id="arcLocalTime">
+--:--:--
+</div>
+    </section>
+
+    <section class="arc-hud-card arc-hud-card--listeners">
+      <div class="arc-hud-label">LIVE LISTENERS</div>
+      <div class="arc-hud-value arc-hud-value--number">000</div>
+    </section>
+
+<section class="arc-hud-card arc-hud-card--listens">
+
+  <div class="arc-hud-label">TOTAL LISTENS</div>
+
+  <div class="arc-hud-value arc-hud-value--number">000</div>
+
+  <div class="arc-hud-update">
+
+    <span class="arc-hud-update-label">LAST UPDATE</span>
+
+    <span class="arc-hud-update-time">YYYY-MM-DD / --:--</span>
+
+  </div>
+
+</section>    
+
+    <div class="arc-hud-actions">
+      <button type="button" class="arc-hud-button arc-hud-button--send">TRANSFER STATION</button>
+      <button type="button" class="arc-hud-button arc-hud-button--receive">RESTORE STATION</button>
+    </div>
+
+  </aside>
+
+  <main class="arc-main-stage" aria-label="ARC main stage">
+    <div class="arc-main-stage__placeholder"></div>
+  </main>
+
+</div>
 </div>
 
 </div>
