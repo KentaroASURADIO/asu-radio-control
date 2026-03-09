@@ -23,7 +23,8 @@ claimMigration: (args) => ipcRenderer.invoke("asu:claim-migration", args),
 getAnalyticsSummary: () => ipcRenderer.invoke("asu:get-analytics-summary"),
 
   getStatus: () => ipcRenderer.invoke("asu:get-status"),
-  openExternal: (url) => ipcRenderer.invoke("asu:open-external", url),
+    getTunnelState: () => ipcRenderer.invoke("asu:get-tunnel-state"),
+openExternal: (url) => ipcRenderer.invoke("asu:open-external", url),
   quit: () => ipcRenderer.invoke("asu:quit"),
 });
 

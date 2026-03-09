@@ -8,13 +8,12 @@ function setLamp(id, ok){
 }
 
 function setIndicatorLamps(state={}){
-  setLamp("lampButt",  !!state.butt);
-  setLamp("lampIce",   !!state.ice);
-  setLamp("lampHttp",  !!state.http);
-  setLamp("lampHttps", !!state.https);
-  setLamp("lampTunnel",!!state.tunnel);
+  if ("butt" in state)   setLamp("lampButt", !!state.butt);
+  if ("ice" in state)    setLamp("lampIce", !!state.ice);
+  if ("http" in state)   setLamp("lampHttp", !!state.http);
+  if ("https" in state)  setLamp("lampHttps", !!state.https);
+  if ("tunnel" in state) setLamp("lampTunnel", !!state.tunnel);
 }
-
 
 function setText(id, text){ const n=el(id); if(n) n.textContent=String(text??""); }
 function setBadge(id, kind, text){
@@ -56,7 +55,21 @@ setText("urlHttp", urls.http);
 
     const st = await window.asu.getStatus();
 
+    let tunnelState = {};
+    try {
+      tunnelState =
+        (window.asu && typeof window.asu.getTunnelState === "function")
+          ? await window.asu.getTunnelState()
+          : {};
+    } catch (_) {
+      tunnelState = {};
+    }
+
+    setLamp("lampTunnel", !!(tunnelState && tunnelState.publicUrl));
+//setLamp("lampTunnel", true);
+
     console.log('[DBG getStatus]', JSON.stringify(st));
+    console.log('[DBG tunnelState]', JSON.stringify(tunnelState));
 
     // Total Listening Sessions (ARC analytics)
     try{
@@ -820,7 +833,7 @@ async function updateFlow(st){
   if (!iceOk) setOnAir("ng","エラー","Icecastが停止しています。まずIcecastを起動してください。");
   setNode("nIce", iceOk ? "ok" : "ng");
 
-  // Nginx HTTP/HTTPS
+    // Nginx HTTP/HTTPS
   const httpOk = !!(st && st.nginxHttp && st.nginxHttp.ok);
   const httpsOk = !!(st && st.nginxHttps && st.nginxHttps.ok);
 
@@ -830,6 +843,10 @@ async function updateFlow(st){
 
   // Listener:入口がどちらか生きていればOK
   setNode("nListener", (httpOk || httpsOk) ? "ok" : "ng");
+
+  // New UI lamps
+  setLamp("lampHttp", httpOk);
+  setLamp("lampHttps", httpsOk);
 
   // BUTT: Icecast status-json から source の有無を見る（CORS不要の同一アプリ内fetch）
   // - sourceあり: 放送中 → ok
@@ -844,7 +861,6 @@ let base = "http://127.0.0.1:8000";
 try {
   if (window.asu && typeof window.asu.getButtInfo === "function") {
     const bi = await window.asu.getButtInfo();
-    setLamp("lampButt", !!bi);
 const h = String(bi?.host || "127.0.0.1").trim();
     const p = String(bi?.port ?? "8000").trim();
     base = `http://${h}:${p}`;
@@ -888,11 +904,13 @@ try{
 
       setNode("nButt", "ok");
       if (iceOk) setOnAir("ok", "放送中（ON AIR）", "BUTTが接続され、/asuradio に送信されています。");
+setLamp("lampButt", true);
 
     } else {
 
       setNode("nButt", "warn");
       if (iceOk) setOnAir("warn", "停止中（OFF AIR）", "BUTTが未接続です（放送していないだけ）。");
+setLamp("lampButt", false);
 
     }
   }catch(e){
@@ -900,7 +918,8 @@ try{
     console.error("[FLOW] updateFlow failed:", msg);
     setNode("nButt","ng");
     setOnAir("ng","エラー","FLOW失敗: " + msg.slice(0, 200));
-  } 
+  setLamp("lampButt", false);
+}
 }
 
 // ===== ON AIR (big) + Embed code copy =====
@@ -1409,7 +1428,7 @@ try {
   // --- TopBar sync (safe) ---
   function syncTopBar(){
     try{
-      const bar = document.getElementById("topBar");
+      const bar = document.getElementById("onAirBanner");
       const txt = document.getElementById("topBarText");
       const onText = document.getElementById("onAirText");
       const badge = document.getElementById("onAirBadge");
@@ -1433,22 +1452,21 @@ if (!window.__asuBannerTimer) {
   window.__asuBannerTimer = setInterval(() => {
     try {
       const banner = document.getElementById("onAirBanner");
-      if(!banner || !window.lastStatus) return;
+      const badge = document.getElementById("onAirBadge");
+      if(!banner || !badge) return;
 
-      if(window.lastStatus.icecast?.live){
+      if (badge.classList.contains("ok")) {
         banner.classList.remove("offair");
         banner.classList.add("onair");
-      }else{
+      } else {
         banner.classList.remove("onair");
         banner.classList.add("offair");
       }
     } catch(e){}
   }, 1000);
 }
+
 setIndicatorLamps({
   butt:false,
-  ice:true,
-  http:false,
-  https:false,
-  tunnel:false
+  ice:true
 });
