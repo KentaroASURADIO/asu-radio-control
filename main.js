@@ -1439,8 +1439,8 @@ out.totalAccess = { total: 0, dailyDate: "" };
 
 async function createWindow() {
   const win = new BrowserWindow({
-  width: 900,
-    height: 740,
+  width: 880,
+    height: 550,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
     },
@@ -1452,7 +1452,7 @@ globalThis.__MAIN_WIN__ = win;
   win.webContents.on("console-message", (_e, level, message, line, sourceId) => {
     console.log(`[renderer] L${level} ${message} (${sourceId}:${line})`);
   });
-await win.loadFile("index.html");
+await win.loadFile("ui_v2/index.arcv2.html");
 }
 
 // -------- 襍ｷ蜍輔ヵ繝ｭ繝ｼ --------

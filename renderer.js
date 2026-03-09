@@ -1,4 +1,21 @@
 function el(id){ return document.getElementById(id); }
+function setLamp(id, ok){
+  const n = document.getElementById(id);
+  if(!n) return;
+
+  n.textContent = "●";
+  n.style.color = ok ? "#35ff5a" : "#ff4040";
+}
+
+function setIndicatorLamps(state={}){
+  setLamp("lampButt",  !!state.butt);
+  setLamp("lampIce",   !!state.ice);
+  setLamp("lampHttp",  !!state.http);
+  setLamp("lampHttps", !!state.https);
+  setLamp("lampTunnel",!!state.tunnel);
+}
+
+
 function setText(id, text){ const n=el(id); if(n) n.textContent=String(text??""); }
 function setBadge(id, kind, text){
   const n=el(id); if(!n) return;
@@ -827,17 +844,23 @@ let base = "http://127.0.0.1:8000";
 try {
   if (window.asu && typeof window.asu.getButtInfo === "function") {
     const bi = await window.asu.getButtInfo();
-    const h = String(bi?.host || "127.0.0.1").trim();
+    setLamp("lampButt", !!bi);
+const h = String(bi?.host || "127.0.0.1").trim();
     const p = String(bi?.port ?? "8000").trim();
     base = `http://${h}:${p}`;
   }
 } catch (_) {}
 
 const r = await fetch(`${base}/status-json.xsl`, { cache: "no-store" });
-          const t = await r.text();
-          try{
-            return JSON.parse(t);
-          }catch(e){
+const t = await r.text();
+try{
+  setLamp("lampIce", true);
+  return JSON.parse(t);
+}catch(e){
+  setLamp("lampIce", false);
+  lastErr = e;
+  await new Promise(res => setTimeout(res, 150));
+
             // 先頭だけログに入れる（長すぎ防止）
             const head = String(t || "").slice(0, 120);
             throw new Error("Icecast JSON parse failed: " + e + " head=" + head);
@@ -1422,3 +1445,10 @@ if (!window.__asuBannerTimer) {
     } catch(e){}
   }, 1000);
 }
+setIndicatorLamps({
+  butt:false,
+  ice:true,
+  http:false,
+  https:false,
+  tunnel:false
+});

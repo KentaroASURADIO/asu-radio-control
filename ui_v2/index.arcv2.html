@@ -79,10 +79,10 @@ SETUP YOUR ARC
 
 </section>    
 
-    <div class="arc-hud-actions">
-      <button type="button" class="arc-hud-button arc-hud-button--send">TRANSFER STATION</button>
-      <button type="button" class="arc-hud-button arc-hud-button--receive">RESTORE STATION</button>
-    </div>
+<div class="arc-hud-actions">
+  <button id="btnTransferStation" type="button" class="arc-hud-button arc-hud-button--send">TRANSFER STATION</button>
+  <button id="btnRestoreStation" type="button" class="arc-hud-button arc-hud-button--receive">RESTORE STATION</button>
+</div>
 
   </aside>
 
@@ -112,8 +112,40 @@ SETUP YOUR ARC
       <button type="button" class="arc-link-button">COPY LOCAL LINK</button>
       <button type="button" class="arc-link-button">COPY EMBED CODE</button>
     </div>
+</div>
+<div class="arc-runtime-box" id="arcAccessFlow">
+  <div class="arc-flow-indicator" id="arcFlowIndicator">
+    <span class="arc-flow-text">STATION</span>
 
-<div class="arc-runtime-box" id="arcRuntimeBox">ACCESS FLOW</div>
+    <span class="arc-flow-lamp-wrap">
+      <span class="arc-flow-lamp" id="lampButt">🔴</span>
+      <span class="arc-flow-label">BUTT</span>
+    </span>
+
+    <span class="arc-flow-lamp-wrap">
+      <span class="arc-flow-lamp" id="lampIce">🔴</span>
+      <span class="arc-flow-label">ICE</span>
+    </span>
+
+    <span class="arc-flow-lamp-wrap">
+      <span class="arc-flow-lamp" id="lampHttp">🔴</span>
+      <span class="arc-flow-label">HTTP</span>
+    </span>
+
+    <span class="arc-flow-lamp-wrap">
+      <span class="arc-flow-lamp" id="lampHttps">🔴</span>
+      <span class="arc-flow-label">HTTPS</span>
+    </span>
+
+    <span class="arc-flow-lamp-wrap">
+      <span class="arc-flow-lamp" id="lampTunnel">🔴</span>
+      <span class="arc-flow-label">TNL</span>
+    </span>
+
+    <span class="arc-flow-text">LISTENERS</span>
+  </div>
+</div>
+
 
   </div>
 
@@ -127,28 +159,31 @@ SETUP YOUR ARC
 
 <footer class="arc-footer" aria-label="ARC footer">
 
-  <div class="arc-footer-left">
-    <button class="arc-footer-backup">
-      BACKUP STATION
-    </button>
-  </div>
+<div id="arcFooterLeft" class="arc-footer-left">
+  <span id="footerStationId" style="display:none;">Station ID: --</span>
+  <input id="restoreMigrationKey" type="text" style="display:none;">
+  <button id="btnRestoreRun" type="button" style="display:none;">Run Restore</button>
+
+  <button class="arc-footer-backup">
+    BACKUP STATION
+  </button>
+</div>
 
   <div class="arc-footer-center">
     Powered by ASURADIO.jp
   </div>
 
-  <div class="arc-footer-right">
-    <span class="arc-footer-plan">
-      PLAN — / month
-    </span>
-  </div>
+<div class="arc-footer-right">
+  <span id="footerPrice" class="arc-footer-plan">PLAN —</span>
+  <span id="footerMarket" class="arc-footer-plan">/ month</span>
+</div>  
 
 </footer>
 
 </div>
 
 </div>
-
+<script src="../renderer.js"></script>
 </body>
 </html>
 
