@@ -1114,7 +1114,359 @@ IT知識のない局
 
 作業終了時は必ず以下を行う。
 
-Git保存
-バックアップ
-憲章更新
-次回作業の整理
+ARC 開発引き継ぎメモ
+セッション：2026-03-09（ARC UI v2 / Restore / Indicator）
+0. セッション目的
+
+ARC UI v2 の完成度を上げるため、
+
+新UIと既存JSロジックの接続
+
+Indicatorランプ
+
+Listener / TotalListens
+
+StationName
+
+Restore UX
+
+Footer Price接続
+
+を実装。
+
+1. 今回達成した実装
+1.1 Listener / TotalListens 接続
+
+UI v2 の以下要素を既存JSに接続済み。
+
+HTML
+
+listenerNumber
+listenerCount
+totalAccessDaily
+totalAccessDate
+
+JS
+
+updateListeners(st)
+getAnalyticsSummary()
+
+表示
+
+LIVE LISTENERS
+TOTAL LISTENS
+LAST UPDATE
+1.2 Public Listen URL 接続
+
+ARCの公開URL
+
+https://asuradiocontrol.live/u/<stationId>/listen
+
+と UI を接続。
+
+表示
+
+YOUR STATION LINK
+COPY LINK
+COPY LOCAL LINK
+COPY EMBED CODE
+
+Embed iframeも正常生成。
+
+1.3 StationName 接続
+
+UI
+
+#arcPublicStationName
+
+に対して、設定された
+
+station.name
+
+を表示。
+
+1.4 Indicatorランプ完成
+
+ARCのシステム状態を以下で表示。
+
+STATION → SOURCE → STREAM → HTTP → HTTPS → TUNNEL → LISTENERS
+
+接続状態
+
+Lamp	判定
+SOURCE	BUTT source接続
+STREAM	Icecast
+HTTP	nginx http
+HTTPS	nginx https
+TUNNEL	Cloudflare Tunnel
+
+JS
+
+setLamp()
+setIndicatorLamps()
+1.4.1 BUTT判定修正
+
+誤
+
+setLamp("lampButt", !!bi)
+
+正
+
+src (Icecast source) 存在判定
+if (src) setLamp("lampButt", true)
+else setLamp("lampButt", false)
+1.5 Tunnel判定接続
+
+新規追加
+
+window.asu.getTunnelState()
+
+JS
+
+setLamp("lampTunnel", !!tunnelState.publicUrl)
+1.6 FLOWレイアウト完成
+
+Indicator UI
+
+STATION ● SOURCE → STREAM → HTTP → HTTPS → TUNNEL ● LISTENERS
+
+CSS調整
+
+glow途切れ防止
+
+overflow修正
+
+height調整
+
+1.7 Footer Price接続
+
+HTML
+
+footerPrice
+footerMarket
+
+JS
+
+refreshBillingFooter()
+getBillingInfo()
+
+表示
+
+¥7000 / mo
+Market ¥10000
+
+文字化け修正
+
+ﾂ･ → ¥
+1.8 Restore UX改善
+
+従来
+
+RESTORE
+↓
+input
+↓
+Run Restore
+
+改善
+
+[RESTORE STATION] [Migration Key] [Run Restore]
+
+左カラムに移動。
+
+HTML
+
+restoreInlineHost
+
+構造
+
+TRANSFER STATION
+RESTORE STATION  [key] [Run]
+2. UI構造（現在）
+ARC HEADER
+   Station Name
+   Setup
+
+MAIN
+
+HUD
+  Local Time
+  Live Listeners
+  Total Listens
+
+ON AIR
+
+Public URL
+Copy buttons
+
+QR
+
+Indicator Flow
+
+FOOTER
+  Backup Station
+  Powered by
+  Price
+3. 現在の重大問題
+3.1 Restore後にTRIALが再開始する
+
+現象
+
+Restore Station
+↓
+Station復元
+↓
+trialStartIfNeeded() 再実行
+↓
+TRIAL再開始
+
+これは 設計違反
+
+ARC思想
+
+StationID単位で課金状態を保持
+
+なので
+
+Restore = 状態復元
+
+であり
+
+trial再開始はNG
+想定原因
+updateListeners()
+↓
+trialStartIfNeeded()
+
+トリガー
+
+first_listener_check
+
+Restore後でも実行される。
+
+必要な修正
+
+trial開始条件に
+
+billing.status == none
+
+を追加。
+
+もしくは
+
+billing.trial.startedAt
+
+存在チェック。
+
+4. UI未実装要素
+TRIAL残り日数表示
+
+旧UIには存在
+
+trialTop
+trialTopText
+
+表示仕様
+
+TRIAL ACTIVE
+XX DAYS LEFT
+
+場所
+
+UI最上部中央
+
+TRIAL終了時
+
+完全非表示
+5. 次セッションの作業
+
+優先順
+
+① TRIAL再開始バグ修正
+
+最重要。
+
+trialStartIfNeeded()
+
+条件見直し。
+
+② TRIAL残り日数UI復帰
+trialTop
+trialTopText
+
+を UI v2 に接続。
+
+③ Restore UX微調整
+
+input width
+
+run button alignment
+
+④ Indicator polish
+
+glow
+
+spacing
+
+6. 重要ファイル
+
+今回編集した主ファイル
+
+UI
+ui_v2/index.arcv2.html
+ui_v2/styles.arcv2.css
+Logic
+renderer.js
+
+主変更
+
+Indicator
+Billing footer
+Restore UI
+7. ARC設計思想（再確認）
+
+ARCは
+
+Power ON → Broadcast
+
+システム。
+
+重要ルール
+
+Rule 1
+
+StationID = identity
+
+Rule 2
+
+BillingはStationIDに紐付く
+
+Rule 3
+
+RestoreでTrial再開始は禁止
+
+8. 現在の完成度
+
+ARC
+
+Core System 95%
+
+UI v2
+
+90%
+
+残り
+
+Trial UX
+
+のみ。
+
+9. 次チャット開始時の最初の作業
+
+最初にこれを確認
+
+renderer.js
+trialStartIfNeeded
+updateListeners
+
+TRIAL再点火ロジック修正。

@@ -31,8 +31,8 @@
 
 <div class="arc-header-center">
 
-<h1 class="arc-station-name" id="arcPublicStationName">
-&lt; PUBLIC STATION NAME &gt;
+<h1 class="arc-station-name" id="stationName">
+&lt; Your STATION NAME &gt;
 </h1>
 
 </div>
@@ -58,41 +58,72 @@ SETUP YOUR ARC
 </div>
     </section>
 
-    <section class="arc-hud-card arc-hud-card--listeners">
-      <div class="arc-hud-label">LIVE LISTENERS</div>
-      <div class="arc-hud-value arc-hud-value--number">000</div>
-    </section>
+<section class="arc-hud-card arc-hud-card--listeners">
+  <div class="arc-hud-label">LIVE LISTENERS</div>
+  <div id="listenerNumber" class="arc-hud-value arc-hud-value--number">000</div>
+  <span id="listenerCount" hidden>0</span>
+</section>
 
 <section class="arc-hud-card arc-hud-card--listens">
 
   <div class="arc-hud-label">TOTAL LISTENS</div>
 
-  <div class="arc-hud-value arc-hud-value--number">000</div>
+  <div id="totalAccessDaily" class="arc-hud-value arc-hud-value--number">000</div>
 
   <div class="arc-hud-update">
 
     <span class="arc-hud-update-label">LAST UPDATE</span>
 
-    <span class="arc-hud-update-time">YYYY-MM-DD / --:--</span>
+    <span id="totalAccessDate" class="arc-hud-update-time">Updated: -</span>
 
   </div>
-
-</section>    
+</section>
 
 <div class="arc-hud-actions">
-  <button id="btnTransferStation" type="button" class="arc-hud-button arc-hud-button--send">TRANSFER STATION</button>
+<button id="btnTransferStation" type="button" class="arc-hud-button arc-hud-button--send">TRANSFER STATION</button>
+
+<div class="arc-restore-row">
   <button id="btnRestoreStation" type="button" class="arc-hud-button arc-hud-button--receive">RESTORE STATION</button>
+
+  <div id="restoreInlineHost" class="arc-restore-inline-host">
+    <input id="restoreMigrationKey" type="text" style="display:none;">
+    <button id="btnRestoreRun" type="button" style="display:none;">Run Restore</button>
+  </div>
 </div>
+</div>  
+
 
   </aside>
 
 <main class="arc-main-stage" aria-label="ARC main stage">
 
 <section class="arc-status-panel" aria-label="Broadcast status">
+<div id="onAirBanner" class="arc-status-bar warn">
 
-  <div class="arc-status-bar arc-status-bar--off">
-    OFF AIR
+<div class="arc-status-inner">
+  <div class="arc-status-left">
+    <div id="trialTop" class="arc-trial-banner" style="display:none;">
+      <span class="arc-trial-banner__label">TRIAL ACTIVE</span>
+      <span class="arc-trial-banner__sep">|</span>
+      <span id="trialTopText" class="arc-trial-banner__text"></span>
+    </div>
   </div>
+
+  <div class="arc-status-center">
+    <span id="topBarText">OFF AIR</span>
+  </div>
+
+  <div class="arc-status-right">
+    <button id="btnCheckout" type="button" class="arc-status-pill arc-status-pill--button arc-status-pill--checkout" style="display:flex;">
+      CHECKOUT
+    </button>
+  </div>
+</div>
+
+  <span id="onAirText" hidden>OFF AIR</span>
+  <span id="onAirHint" hidden></span>
+  <span id="onAirBadge" class="badge ng" hidden>OFF AIR</span>
+</div>
 
 </section>
 
@@ -100,50 +131,62 @@ SETUP YOUR ARC
 
   <div class="arc-link-grid">
 
-    <div class="arc-link-box arc-link-grid__url">
-      <div class="arc-link-box__label">YOUR STATION LINK</div>
-      <div class="arc-link-box__value">https://your-station-link</div>
-    </div>
+<div class="arc-link-box arc-link-grid__url">
+  <div class="arc-link-box__label">YOUR STATION LINK</div>
+  <div id="publicLinkPreview" class="arc-link-box__value">https://your-station-link</div>
+</div>
 
-    <div class="arc-qr-box arc-link-grid__qr">QR</div>
+<div class="arc-qr-box arc-link-grid__qr">QR</div>
 
-    <div class="arc-link-panel__bottom arc-link-grid__buttons">
-      <button type="button" class="arc-link-button">COPY LINK</button>
-      <button type="button" class="arc-link-button">COPY LOCAL LINK</button>
-      <button type="button" class="arc-link-button">COPY EMBED CODE</button>
-    </div>
+<div class="arc-link-panel__bottom arc-link-grid__buttons">
+  <button id="btnCopyPublicListen" type="button" class="arc-link-button">COPY LINK</button>
+  <button id="btnCopyLanListen" type="button" class="arc-link-button">COPY LOCAL LINK</button>
+  <button id="btnCopyPublicEmbed" type="button" class="arc-link-button">COPY EMBED CODE</button>
+</div>
+
 </div>
 <div class="arc-runtime-box" id="arcAccessFlow">
-  <div class="arc-flow-indicator" id="arcFlowIndicator">
-    <span class="arc-flow-text">STATION</span>
+<div class="arc-flow-indicator" id="arcFlowIndicator">
+  <span class="arc-flow-end arc-flow-end--left">STATION</span>
 
+  <div class="arc-flow-middle">
     <span class="arc-flow-lamp-wrap">
-      <span class="arc-flow-lamp" id="lampButt">🔴</span>
-      <span class="arc-flow-label">BUTT</span>
+      <span class="arc-flow-lamp" id="lampButt">●</span>
+      <span class="arc-flow-label">SOURCE</span>
     </span>
 
-    <span class="arc-flow-lamp-wrap">
-      <span class="arc-flow-lamp" id="lampIce">🔴</span>
-      <span class="arc-flow-label">ICE</span>
-    </span>
+    <span class="arc-flow-arrow">→</span>
 
     <span class="arc-flow-lamp-wrap">
-      <span class="arc-flow-lamp" id="lampHttp">🔴</span>
+      <span class="arc-flow-lamp" id="lampIce">●</span>
+      <span class="arc-flow-label">STREAM</span>
+    </span>
+
+    <span class="arc-flow-arrow">→</span>
+
+    <span class="arc-flow-lamp-wrap">
+      <span class="arc-flow-lamp" id="lampHttp">●</span>
       <span class="arc-flow-label">HTTP</span>
     </span>
 
+    <span class="arc-flow-arrow">→</span>
+
     <span class="arc-flow-lamp-wrap">
-      <span class="arc-flow-lamp" id="lampHttps">🔴</span>
+      <span class="arc-flow-lamp" id="lampHttps">●</span>
       <span class="arc-flow-label">HTTPS</span>
     </span>
 
-    <span class="arc-flow-lamp-wrap">
-      <span class="arc-flow-lamp" id="lampTunnel">🔴</span>
-      <span class="arc-flow-label">TNL</span>
-    </span>
+    <span class="arc-flow-arrow">→</span>
 
-    <span class="arc-flow-text">LISTENERS</span>
+    <span class="arc-flow-lamp-wrap">
+      <span class="arc-flow-lamp" id="lampTunnel">●</span>
+      <span class="arc-flow-label">TUNNEL</span>
+    </span>
   </div>
+
+  <span class="arc-flow-end arc-flow-end--right">LISTENERS</span>
+</div>
+
 </div>
 
 
@@ -160,9 +203,9 @@ SETUP YOUR ARC
 <footer class="arc-footer" aria-label="ARC footer">
 
 <div id="arcFooterLeft" class="arc-footer-left">
-  <span id="footerStationId" style="display:none;">Station ID: --</span>
-  <input id="restoreMigrationKey" type="text" style="display:none;">
-  <button id="btnRestoreRun" type="button" style="display:none;">Run Restore</button>
+  <div id="footerTransferHost" class="arc-footer-transfer-host">
+    <span id="footerStationId" style="display:none;">Station ID: --</span>
+  </div>
 
   <button class="arc-footer-backup">
     BACKUP STATION
