@@ -25,7 +25,6 @@ function setBadge(id, kind, text){
 function okOf(x){ return !!(x && x.ok); }
 const BASE_PUBLIC = "https://asuradiocontrol.live";
 
-
 function updatePublicLinkPreview(){
   const box = document.getElementById("publicLinkPreview");
   if (!box) return;
@@ -35,6 +34,7 @@ function updatePublicLinkPreview(){
 
   if ("value" in box) box.value = url;
   else box.textContent = url;
+
 }
 
 // iPhone 1台 = 2接続 が安定している前提で「端末数」を推定する
@@ -1109,7 +1109,7 @@ async function refreshBillingFooter(){
 
     const st = String(b.status || "none");
 
-    const endsAt = b.trialEndsAt ? new Date(b.trialEndsAt).getTime() : 0;
+const endsAt = (b.trial && b.trial.endsAt) ? new Date(b.trial.endsAt).getTime() : 0;
 const now = Date.now();
 const diffMs = endsAt ? (endsAt - now) : 0;
 
