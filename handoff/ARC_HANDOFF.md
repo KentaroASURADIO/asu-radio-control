@@ -1470,3 +1470,19 @@ trialStartIfNeeded
 updateListeners
 
 TRIAL再点火ロジック修正。
+
+右上のセットアップページとそのロジックを作る。
+UX導線
+①初期ARCインストール時、セットアップボタン以外は暗くなり操作不能・セットアップボタンだけが点滅。
+②セットアップボタンクリックでポップアップWINDOW開く。
+③WINDOW内、上から順に
+1⃣BUTTDOWNLOADボタン 
+2⃣BUTT接続支援（旧UIにコピーカード有、そのまま移行）BUTTの再生ボタンを押して接続成功したら点滅終了。
+3⃣STATION NAME入力・点滅開始
+保存
+が並ぶ。
+1⃣から3⃣は完了するごとに点滅が終了し、STATIONNAME保存完了で「SUCCESS！WELCOME TO ARC」
+④Window自動閉じ・メイン画面通常表示・操作可能・QR点滅
+⑤外部から初接続観測でTRIAL開始・QR点滅終了
+
+この仕様にする。
