@@ -138,7 +138,9 @@ SETUP YOUR ARC
   <div id="publicLinkPreview" class="arc-link-box__value">https://your-station-link</div>
 </div>
 
-<div class="arc-qr-box arc-link-grid__qr">QR</div>
+<div class="arc-qr-box arc-link-grid__qr">
+  <img id="arcQrImage" alt="Station QR" style="display:block;width:100%;height:100%;object-fit:contain;" />
+</div>
 
 <div class="arc-link-panel__bottom arc-link-grid__buttons">
   <button id="btnCopyPublicListen" type="button" class="arc-link-button">COPY LINK</button>
@@ -229,6 +231,54 @@ SETUP YOUR ARC
 
 </div>
 <script src="../renderer.js"></script>
+
+<script>
+(function(){
+  function buildQrImageUrl(text){
+    var s = String(text || "").trim();
+    if (!s) return "";
+    return "https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=" + encodeURIComponent(s);
+  }
+
+  function refreshArcQr(){
+    var srcEl = document.getElementById("publicLinkPreview");
+    var imgEl = document.getElementById("arcQrImage");
+    if (!srcEl || !imgEl) return;
+
+    var text = ("value" in srcEl) ? srcEl.value : srcEl.textContent;
+    var qrUrl = buildQrImageUrl(text);
+
+    if (!qrUrl){
+      imgEl.removeAttribute("src");
+      return;
+    }
+
+    imgEl.src = qrUrl;
+  }
+
+  document.addEventListener("DOMContentLoaded", function(){
+    refreshArcQr();
+
+    var srcEl = document.getElementById("publicLinkPreview");
+    if (!srcEl) return;
+
+    var observer = new MutationObserver(function(){
+      refreshArcQr();
+    });
+
+    observer.observe(srcEl, {
+      childList: true,
+      characterData: true,
+      subtree: true
+    });
+
+    srcEl.addEventListener("input", refreshArcQr);
+    srcEl.addEventListener("change", refreshArcQr);
+
+    setInterval(refreshArcQr, 1500);
+  });
+})();
+</script>
 </body>
 </html>
 
