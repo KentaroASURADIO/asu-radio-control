@@ -357,29 +357,6 @@ inset 0 -1px 0 rgba(0,0,0,0.35);
 
 }
 
-.arc-status-inner{
-  width:100%;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  position:relative;
-}
-
-.arc-status-left{
-  display:flex;
-  align-items:center;
-  gap:12px;
-  min-width:0;
-}
-
-.arc-status-right{
-  display:flex;
-  align-items:center;
-  justify-content:flex-end;
-  gap:12px;
-  min-width:0;
-}
-
 .arc-status-pill{
   display:flex;
   align-items:center;
@@ -1061,36 +1038,39 @@ button:active{
 
 .arc-trial-banner{
   display:inline-flex;
-  align-items:center;
-  gap:10px;
-  min-height:44px;
-  padding:0 16px;
-  border-radius:999px;
-  background:#7fbf00;
-  border:2px solid rgba(0,0,0,0.18);
-  box-shadow:0 4px 10px rgba(0,0,0,0.18);
-  color:#111111;
-  white-space:nowrap;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  gap:2px;
+  min-height:40px;
+  padding:6px 12px;
+  border-radius:10px;
+  background:rgba(140,255,0,0.16);
+  border:1px solid rgba(140,255,0,0.35);
+  box-shadow:none;
+  color:#0f0f0f;
+  white-space:normal;
+  max-width:100%;
+  box-sizing:border-box;
+  line-height:1.1;
 }
 
 .arc-trial-banner__label{
-  font-size:16px;
+  font-size:13px;
   font-weight:900;
-  letter-spacing:0.03em;
-}
-
-.arc-trial-banner__sep{
-  font-size:15px;
-  font-weight:800;
-  opacity:0.7;
+  letter-spacing:0.04em;
+  line-height:1;
 }
 
 .arc-trial-banner__text{
-  font-size:15px;
+  display:block;
+  font-size:12px;
   font-weight:800;
+  line-height:1.2;
+  white-space:pre-line;
 }
 
-@media (max-width: 980px){
+@media (max-width: 700px){
   .arc-status-inner{
     grid-template-columns: 1fr;
     row-gap:10px;
