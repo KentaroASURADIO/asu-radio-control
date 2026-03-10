@@ -102,30 +102,33 @@ setText("urlHttp", urls.http);
     }
 
 // Phase2: public config を入力欄へ反映（StationNameのみ）
+// Phase2: public config を表示へ反映（StationName）
 try {
-  const inputName = document.getElementById("stationName");
-  const isEditingNow = (n) => !!n && document.activeElement === n;
+  const nameEl = document.getElementById("stationName");
 
-  const safeSet = (n, nextVal) => {
-    if (!n) return;
-    if (isEditingNow(n)) return;
+  const applyName = (nextVal) => {
+    if (!nameEl) return;
+    const next = String(nextVal || "").trim();
+    if (!next) return;
 
-    const cur = String(n.value ?? "");
-    const next = String(nextVal ?? "");
-
-    if (!next.trim()) {
-      if (!cur.trim()) n.value = "";
-      return;
+    if ("value" in nameEl) {
+      if (document.activeElement !== nameEl && String(nameEl.value || "") !== next) {
+        nameEl.value = next;
+      }
+    } else {
+      if (String(nameEl.textContent || "").trim() !== next) {
+        nameEl.textContent = next;
+      }
     }
-    if (cur !== next) n.value = next;
   };
 
   if (window.asu && window.asu.getConfig) {
     const cfg = await window.asu.getConfig();
     const pub = (cfg && cfg.public) ? cfg.public : {};
-    safeSet(inputName, pub.stationName || "");
+    const station = (cfg && cfg.station) ? cfg.station : {};
+    applyName(pub.stationName || station.name || "");
   } else {
-    safeSet(inputName, localStorage.getItem("asu.stationName") || "");
+    applyName(localStorage.getItem("asu.stationName") || "");
   }
 
   updatePublicLinkPreview();
@@ -374,6 +377,37 @@ async function mountSetupButtCard(){
   bindCopy("btnCopyButtUser", user);
 }
 
+function isSetupCompleted(){
+  const n = el("stationName");
+  const v =
+    n
+      ? (("value" in n) ? String(n.value || "").trim() : String(n.textContent || "").trim())
+      : "";
+  return !!v && v !== "< Your STATION NAME >";
+}
+
+function setArcUiLocked(locked){
+  const shell = document.querySelector(".arc-shell");
+  if (!shell) return;
+  shell.classList.toggle("arc-ui-locked", !!locked);
+}
+
+function setQrBlink(on){
+  const qr = document.querySelector(".arc-qr-box");
+  if (!qr) return;
+  qr.classList.toggle("arc-qr-box--blink", !!on);
+}
+
+function renderArcSetupCompletionState(){
+  const done = isSetupCompleted();
+  setArcUiLocked(!done);
+  setQrBlink(done);
+}
+
+function markFirstListenerReached(){
+  setQrBlink(false);
+}
+
 function wire(){
 
 // ===== ARC SETUP MODAL =====
@@ -386,6 +420,7 @@ if (btnOpenSetup && setupModal) {
     setupModal.style.display = "block";
     setupStartInitial();
 await mountSetupButtCard();
+renderArcSetupCompletionState();
   });
 }
 
@@ -417,11 +452,20 @@ if (btnCloseSetup && setupModal) {
         if (v) elSlug.value = v;
       }
 
-      const elName = document.getElementById("stationName");
-      if (elName && !String(elName.value || "").trim()) {
-        const v = name || (localStorage.getItem("asu.stationName") || "").trim();
-        if (v) elName.value = v;
+const elName = document.getElementById("stationName");
+if (elName) {
+  const v = name || (localStorage.getItem("asu.stationName") || "").trim();
+  if (v) {
+    if ("value" in elName) {
+      if (!String(elName.value || "").trim()) elName.value = v;
+    } else {
+      const cur = String(elName.textContent || "").trim();
+      if (!cur || cur === "< Your STATION NAME >") {
+        elName.textContent = v;
       }
+    }
+  }
+}
     } catch (_) {
       // ignore
     }
@@ -469,7 +513,10 @@ if (btnSaveStationName) {
       };
 
       const r = await window.asu.saveConfig(next);
-      const ok = !!(r && r.ok);
+      console.log("[SETUP SAVE] next =", JSON.stringify(next));
+console.log("[SETUP SAVE] result =", JSON.stringify(r));
+
+const ok = !!(r && r.ok);
 
       if (ok && mainTitle) {
         mainTitle.textContent = stationName;
@@ -485,6 +532,7 @@ if (btnSaveStationName) {
         }
 
         btnSaveStationName.textContent = "SUCCESS!";
+renderArcSetupCompletionState();
 
         setTimeout(() => {
           const modal = el("arcSetupModal");
@@ -1583,13 +1631,14 @@ const key = k.key || "ARC-????-????-????";
 
 await window.asu.copyText(key);
 
-window.alert(
-  "Transfer Station\n\n" +
-  "Station ID: " + stationId + "\n" +
-  "Device ID: " + deviceId + "\n\n" +
-  "Migration Key:\n" + key + "\n\n" +
-  "(Copied to clipboard)"
-);
+const oldText = transferBtn.textContent;
+transferBtn.textContent = "COPIED";
+transferBtn.disabled = true;
+
+setTimeout(() => {
+  transferBtn.textContent = oldText;
+  transferBtn.disabled = false;
+}, 1200);
 
     } catch (e) {
       window.alert("Transfer Station failed: " + String(e?.message || e));
@@ -1603,11 +1652,40 @@ if (restoreBtn && !restoreBtn.dataset.bound) {
     if (!restoreInput || !restoreRunBtn) return;
 
     const showing = restoreInput.style.display !== "none";
+
     restoreInput.style.display = showing ? "none" : "";
     restoreRunBtn.style.display = showing ? "none" : "";
 
     if (!showing) {
-      restoreInput.focus();
+      try { document.activeElement?.blur?.(); } catch (_) {}
+
+      restoreInput.disabled = false;
+      restoreInput.readOnly = false;
+      restoreInput.style.pointerEvents = "auto";
+      restoreInput.tabIndex = 0;
+
+      setTimeout(() => {
+        try { window.focus(); } catch (_) {}
+        try { restoreBtn.focus(); } catch (_) {}
+      }, 0);
+
+      requestAnimationFrame(() => {
+        try { window.focus(); } catch (_) {}
+        try {
+          restoreInput.focus();
+          restoreInput.click();
+          restoreInput.select();
+        } catch (_) {}
+      });
+
+      setTimeout(() => {
+        try { window.focus(); } catch (_) {}
+        try {
+          restoreInput.focus();
+          restoreInput.click();
+          restoreInput.select();
+        } catch (_) {}
+      }, 30);
     }
   });
 }
@@ -1684,24 +1762,26 @@ function updateListeners(st){
   const numEl = document.getElementById("listenerNumber");
   if(!numEl) return;
 
-  const raw = (st && st.icecast && typeof st.icecast.listeners === "number") ? st.icecast.listeners : 0;
-  const n = (Number.isFinite(raw) && raw > 0) ? raw : 0;
+const raw = (st && st.icecast && typeof st.icecast.listeners === "number") ? st.icecast.listeners : 0;
+const n = (Number.isFinite(raw) && raw > 0) ? raw : 0;
 
-// --- Auto start trial (first listener check) ---
-try {
-  if (!__trialAutoStartSent &&
-      st && st.icecast && st.icecast.ok &&
-      typeof st.icecast.listeners === "number") {
+if (n > 0) {
+  markFirstListenerReached();
 
-    __trialAutoStartSent = true;
+  try {
+    if (!__trialAutoStartSent &&
+        st && st.icecast && st.icecast.ok) {
 
-    window.asu?.trialStartIfNeeded?.({
-      reason: "first_listener_check",
-      listeners: st.icecast.listeners,
-      live: !!st.icecast.live
-    }).catch(()=>{});
-  }
-} catch (_) {}
+      __trialAutoStartSent = true;
+
+      window.asu?.trialStartIfNeeded?.({
+        reason: "first_listener_check",
+        listeners: st.icecast.listeners,
+        live: !!st.icecast.live
+      }).catch(()=>{});
+    }
+  } catch (_) {}
+}
 
   // 大：推定リスナー（端末推定）
   const e = estimateDevicesFromConnections(n);

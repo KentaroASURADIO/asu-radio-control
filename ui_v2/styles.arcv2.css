@@ -1323,3 +1323,37 @@ button:active{
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== ARC SETUP LOCK / QR BLINK ===== */
+.arc-ui-locked .arc-left-hud,
+.arc-ui-locked .arc-main-stage,
+.arc-ui-locked .arc-footer{
+  opacity: 0.38;
+  pointer-events: none;
+  filter: grayscale(0.15);
+}
+
+.arc-ui-locked .arc-header-right{
+  opacity: 1;
+  pointer-events: auto;
+  filter: none;
+}
+
+.arc-qr-box.arc-qr-box--blink{
+  animation: arcQrBlink 1.05s ease-in-out infinite;
+}
+
+@keyframes arcQrBlink{
+  0%{
+    box-shadow: 0 0 0 0 rgba(156,255,0,0.10), 0 0 0 1px rgba(156,255,0,0.20);
+    transform: translateY(0);
+  }
+  50%{
+    box-shadow: 0 0 0 2px rgba(156,255,0,0.26), 0 0 28px rgba(156,255,0,0.18);
+    transform: translateY(-1px);
+  }
+  100%{
+    box-shadow: 0 0 0 0 rgba(156,255,0,0.10), 0 0 0 1px rgba(156,255,0,0.20);
+    transform: translateY(0);
+  }
+}

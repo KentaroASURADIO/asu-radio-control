@@ -1609,6 +1609,64 @@ const out = {
   reason: null,
 };
 
+  try {
+    // 2) stationId 必須
+    const stationId = cfg?.billing?.stationId;
+    if (!stationId) {
+      out.reason = "missing billing.stationId";
+      return out;
+    }
+
+    // 3) Worker に問い合わせ
+    const base = (cfg?.billing?.endpointBase || "https://arc-billing-worker.arc-billing.workers.dev").replace(/\/+$/, "");
+    const url = `${base}/api/status?stationId=${encodeURIComponent(stationId)}`;
+
+    const r = await fetch(url, { method: "GET" });
+    const j = await r.json().catch(() => null);
+
+    if (!r.ok || !j?.ok) {
+      out.reason = j?.error || `status ${r.status}`;
+      return out;
+    }
+
+    const remoteStatus = String(j.status || "trial");
+    const remoteUpdatedAt = j.updatedAt || null;
+
+    // 4) active なら userData/config.json を更新して保存（TRIAL停止の本命）
+    if (remoteStatus === "active") {
+      cfg.billing = cfg.billing || {};
+      cfg.billing.status = "active";
+      cfg.billing.activatedAt = cfg.billing.activatedAt || new Date().toISOString();
+      cfg.billing.lastStatusSyncAt = new Date().toISOString();
+      cfg.billing.remoteUpdatedAt = remoteUpdatedAt;
+
+      try {
+        saveConfig(userDataDir, cfg);
+        out.updated = true;
+      } catch (e) {
+        console.log("[billing] saveConfig failed:", String(e));
+        out.reason = "save failed";
+        return out;
+      }
+    } else {
+      // trial のままでも同期時刻だけ付ける（任意・壊さない）
+      cfg.billing = cfg.billing || {};
+      cfg.billing.lastStatusSyncAt = new Date().toISOString();
+      cfg.billing.remoteUpdatedAt = remoteUpdatedAt;
+      try { saveConfig(userDataDir, cfg); } catch (_) {}
+    }
+
+    out.billing = cfg.billing;
+    out.reason = "synced";
+    return out;
+
+  } catch (e) {
+    console.log("[billing] sync failed:", String(e));
+    out.reason = String(e?.message || e);
+    return out;
+  }
+});
+
 ipcMain.handle("asu:get-transfer-context", async () => {
   try {
     const userDataDir = app.getPath("userData");
@@ -1729,67 +1787,13 @@ ipcMain.handle("asu:claim-migration", async (_evt, args = {}) => {
 
     try { saveConfig(userDataDir, cfg); } catch (_) {}
 
-    return { ok: true, billing };
+    return {
+      ok: true,
+      stationId,
+      billing: cfg.billing
+    };
   } catch (e) {
     return { ok: false, error: String(e?.message || e) };
-  }
-});
-
-  try {
-    // 2) stationId 必須
-    const stationId = cfg?.billing?.stationId;
-    if (!stationId) {
-      out.reason = "missing billing.stationId";
-      return out;
-    }
-
-    // 3) Worker に問い合わせ
-    const base = (cfg?.billing?.endpointBase || "https://arc-billing-worker.arc-billing.workers.dev").replace(/\/+$/, "");
-    const url = `${base}/api/status?stationId=${encodeURIComponent(stationId)}`;
-
-    const r = await fetch(url, { method: "GET" });
-    const j = await r.json().catch(() => null);
-
-    if (!r.ok || !j?.ok) {
-      out.reason = j?.error || `status ${r.status}`;
-      return out;
-    }
-
-    const remoteStatus = String(j.status || "trial");
-    const remoteUpdatedAt = j.updatedAt || null;
-
-    // 4) active なら userData/config.json を更新して保存（TRIAL停止の本命）
-    if (remoteStatus === "active") {
-      cfg.billing = cfg.billing || {};
-      cfg.billing.status = "active";
-      cfg.billing.activatedAt = cfg.billing.activatedAt || new Date().toISOString();
-      cfg.billing.lastStatusSyncAt = new Date().toISOString();
-      cfg.billing.remoteUpdatedAt = remoteUpdatedAt;
-
-      try {
-        saveConfig(userDataDir, cfg);
-        out.updated = true;
-      } catch (e) {
-        console.log("[billing] saveConfig failed:", String(e));
-        out.reason = "save failed";
-        return out;
-      }
-    } else {
-      // trial のままでも同期時刻だけ付ける（任意・壊さない）
-      cfg.billing = cfg.billing || {};
-      cfg.billing.lastStatusSyncAt = new Date().toISOString();
-      cfg.billing.remoteUpdatedAt = remoteUpdatedAt;
-      try { saveConfig(userDataDir, cfg); } catch (_) {}
-    }
-
-    out.billing = cfg.billing;
-    out.reason = "synced";
-    return out;
-
-  } catch (e) {
-    console.log("[billing] sync failed:", String(e));
-    out.reason = String(e?.message || e);
-    return out;
   }
 });
 
@@ -1945,16 +1949,42 @@ ipcMain.handle("asu:save-config", async (_ev, nextCfg) => {
     const userDataDir = app.getPath("userData");
     const { DEFAULT_PUBLIC_CONFIG, savePublicConfig } = require("./config");
 
-    // public蟆ら畑縺ｨ縺励※謨ｴ蠖｢・・tationName/slug/baseUrl 縺縺第ｭ｣縺ｨ縺吶ｋ・・
-    const merged = { ...DEFAULT_PUBLIC_CONFIG, ...(nextCfg || {}) };
+    const cfgRes = loadConfig(userDataDir);
+    const current =
+      (cfgRes && cfgRes.config && typeof cfgRes.config === "object")
+        ? cfgRes.config
+        : {};
+
+    const merged = {
+      ...current,
+      ...(nextCfg || {}),
+      station: {
+        ...(current.station || {}),
+        ...((nextCfg && nextCfg.station) || {}),
+      },
+      public: {
+        ...DEFAULT_PUBLIC_CONFIG.public,
+        ...(current.public || {}),
+        ...((nextCfg && nextCfg.public) || {}),
+      },
+    };
+
+    if (typeof merged.station?.name !== "string") {
+      merged.station = merged.station || {};
+      merged.station.name = "";
+    }
+
     if (!merged.public) merged.public = { stationName: "", slug: "", baseUrl: "" };
     if (typeof merged.public.stationName !== "string") merged.public.stationName = "";
     if (typeof merged.public.slug !== "string") merged.public.slug = "";
     if (typeof merged.public.baseUrl !== "string") merged.public.baseUrl = "";
 
-    const r = savePublicConfig(userDataDir, merged);
-    if (r && r.ok) return { ok: true, config: merged };
-    return { ok: false, error: "save failed" };
+    saveConfig(userDataDir, merged);
+    savePublicConfig(userDataDir, merged);
+
+    CURRENT_CONFIG = merged;
+
+    return { ok: true, config: merged };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
