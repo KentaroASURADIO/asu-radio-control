@@ -201,7 +201,199 @@ try {
   }
 }
 
+let __setupDownloadStarted = false;
+let __setupSourceConnected = false;
+
+function clearSetupStepState(){
+  ["setupStep1","setupStep2","setupStep3"].forEach((id) => {
+    const n = el(id);
+    if (!n) return;
+    n.classList.remove("is-active", "is-done", "arc-setup-blink");
+  });
+}
+
+function setupStepBlink(stepNo, on = true){
+  const n = el(`setupStep${stepNo}`);
+  if (!n) return;
+  n.classList.remove("is-done");
+  if (on) {
+    n.classList.add("is-active", "arc-setup-blink");
+  } else {
+    n.classList.remove("is-active", "arc-setup-blink");
+  }
+}
+
+function setupStepDone(stepNo){
+  const n = el(`setupStep${stepNo}`);
+  if (!n) return;
+  n.classList.remove("is-active", "arc-setup-blink");
+  n.classList.add("is-done");
+}
+
+function renderSetupProgress(){
+  clearSetupStepState();
+
+  if (__setupSourceConnected) {
+    setupStepDone(1);
+    setupStepDone(2);
+    setupStepBlink(3, true);
+    return;
+  }
+
+  setupStepBlink(1, true);
+
+  if (__setupDownloadStarted) {
+    setupStepBlink(2, true);
+  }
+}
+
+function setupStartInitial(){
+  renderSetupProgress();
+}
+
+function setupMarkDownloadStarted(){
+  __setupDownloadStarted = true;
+  renderSetupProgress();
+}
+
+function setupMarkSourceConnected(){
+  __setupSourceConnected = true;
+  renderSetupProgress();
+}
+
+function flashCopyButton(btn, okText="COPIED"){
+  if (!btn) return;
+  const old = btn.textContent;
+  btn.textContent = okText;
+  setTimeout(() => { btn.textContent = old; }, 1200);
+}
+
+function escapeHtml(v){
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function copyTextSafe(text){
+  try{
+    await navigator.clipboard.writeText(String(text ?? ""));
+    return true;
+  }catch(_){
+    return false;
+  }
+}
+
+async function mountSetupButtCard(){
+  const host = el("setupButtCardHost");
+  if (!host) return;
+
+  let info = {};
+  try{
+    if (window.asu && typeof window.asu.getButtInfo === "function"){
+      info = await window.asu.getButtInfo();
+    }
+  }catch(_){
+    info = {};
+  }
+
+  const address  = String(info?.host  || "127.0.0.1");
+  const port     = String(info?.port  || "8000");
+  const mount    = String(info?.mount || "/asuradio");
+  const user     = String(info?.user  || "source");
+  const password = String(info?.pass  || "");
+
+  host.innerHTML = `
+    <div class="arc-butt-setup-card">
+
+      <div class="arc-butt-setup-grid">
+
+        <div class="arc-butt-setup-field">
+          <div class="arc-butt-setup-label">Address:</div>
+          <div class="arc-butt-setup-line">
+            <input class="arc-butt-setup-input" type="text" value="${escapeHtml(address)}" readonly>
+            <button id="btnCopyButtAddress" type="button" class="arc-butt-setup-copy">COPY</button>
+          </div>
+        </div>
+
+        <div class="arc-butt-setup-field">
+          <div class="arc-butt-setup-label">Port:</div>
+          <div class="arc-butt-setup-line">
+            <input class="arc-butt-setup-input" type="text" value="${escapeHtml(port)}" readonly>
+            <button id="btnCopyButtPort" type="button" class="arc-butt-setup-copy">COPY</button>
+          </div>
+        </div>
+
+        <div class="arc-butt-setup-field arc-butt-setup-field--full">
+          <div class="arc-butt-setup-label">Password:</div>
+          <div class="arc-butt-setup-line">
+            <input class="arc-butt-setup-input" type="text" value="${escapeHtml(password || "-")}" readonly>
+            <button id="btnCopyButtPassword" type="button" class="arc-butt-setup-copy">COPY</button>
+          </div>
+        </div>
+
+     </div>
+
+      <div class="arc-butt-setup-inline-two">
+
+        <div class="arc-butt-setup-field">
+          <div class="arc-butt-setup-label">Icecast mountpoint:</div>
+          <div class="arc-butt-setup-line">
+            <input class="arc-butt-setup-input" type="text" value="${escapeHtml(mount)}" readonly>
+            <button id="btnCopyButtMount" type="button" class="arc-butt-setup-copy">COPY</button>
+          </div>
+        </div>
+
+        <div class="arc-butt-setup-field">
+          <div class="arc-butt-setup-label">Icecast user:</div>
+          <div class="arc-butt-setup-line">
+            <input class="arc-butt-setup-input" type="text" value="${escapeHtml(user)}" readonly>
+            <button id="btnCopyButtUser" type="button" class="arc-butt-setup-copy">COPY</button>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  `;
+
+  const bindCopy = (id, value) => {
+    const btn = el(id);
+    if (!btn) return;
+    btn.addEventListener("click", async () => {
+      const ok = await copyTextSafe(value);
+      flashCopyButton(btn, ok ? "COPIED" : "FAILED");
+    });
+  };
+
+  bindCopy("btnCopyButtAddress", address);
+  bindCopy("btnCopyButtPort", port);
+  bindCopy("btnCopyButtPassword", password);
+  bindCopy("btnCopyButtMount", mount);
+  bindCopy("btnCopyButtUser", user);
+}
+
 function wire(){
+
+// ===== ARC SETUP MODAL =====
+const btnOpenSetup = el("btnOpenSetup");
+const setupModal = el("arcSetupModal");
+const btnCloseSetup = el("btnCloseSetup");
+
+if (btnOpenSetup && setupModal) {
+  btnOpenSetup.addEventListener("click", async () => {
+    setupModal.style.display = "block";
+    setupStartInitial();
+await mountSetupButtCard();
+  });
+}
+
+if (btnCloseSetup && setupModal) {
+  btnCloseSetup.addEventListener("click", () => {
+    setupModal.style.display = "none";
+  });
+}
 
   // 初回セットアップ入力欄へ既存configを反映（空欄ならlocalStorageも見る）
   (async () => {
@@ -235,13 +427,90 @@ function wire(){
     }
   })();
 
+const btnOpenHttps = el("btnOpenHttps");
+if (btnOpenHttps) btnOpenHttps.addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).https; await window.asu.openExternal(u); });
 
-  const bOpenHttp = el("btnOpenHttp");
-  if (bOpenHttp) bOpenHttp.addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).http; await window.asu.openExternal(u); });
+const btnButtDownload = el("btnButtDownload");
+if (btnButtDownload) {
+  btnButtDownload.addEventListener("click", async () => {
+    try {
+      const url = await window.asu.getButtInstallerUrl();
+      if (!url) throw new Error("BUTT installer URL not found");
+      await window.asu.openExternal(url);
+      setupMarkDownloadStarted();
+    } catch (e) {
+      console.error("[BUTT] installer open failed:", e);
+    }
+  });
+}
 
-  const bOpenHttps = el("btnOpenHttps");
-  if (bOpenHttps) bOpenHttps.addEventListener("click", async()=>{ const u=(await window.asu.getUrls()).https; await window.asu.openExternal(u); });
-  const btnRefresh = el("btnRefresh");
+const btnSaveStationName = el("btnSaveStationName");
+if (btnSaveStationName) {
+  btnSaveStationName.addEventListener("click", async () => {
+    const setupInput = el("setupStationName");
+    const mainTitle = el("stationName");
+
+    const stationName = String(setupInput?.value || "").trim();
+    if (!stationName) return;
+
+    try { localStorage.setItem("asu.stationName", stationName); } catch (_) {}
+
+    if (!(window.asu && typeof window.asu.saveConfig === "function")) {
+      if (mainTitle) mainTitle.textContent = stationName;
+      btnSaveStationName.textContent = "SAVED";
+      setTimeout(() => (btnSaveStationName.textContent = "Save"), 1200);
+      return;
+    }
+
+    try {
+      const next = {
+        station: { name: stationName },
+        public: { stationName },
+      };
+
+      const r = await window.asu.saveConfig(next);
+      const ok = !!(r && r.ok);
+
+      if (ok && mainTitle) {
+        mainTitle.textContent = stationName;
+      }
+
+      if (ok) {
+        setupStepDone(3);
+
+        const success = el("setupSuccess");
+        if (success) {
+          success.textContent = "SUCCESS! WELCOME TO ARC";
+          success.style.display = "block";
+        }
+
+        btnSaveStationName.textContent = "SUCCESS!";
+
+        setTimeout(() => {
+          const modal = el("arcSetupModal");
+          if (modal) modal.style.display = "none";
+
+          if (success) success.style.display = "none";
+          btnSaveStationName.textContent = "Save";
+        }, 1600);
+      } else {
+        btnSaveStationName.textContent = "FAILED";
+        setTimeout(() => {
+          btnSaveStationName.textContent = "Save";
+        }, 1200);
+      }
+
+    } catch (e) {
+      console.error("[SETUP] save station name failed:", e);
+      btnSaveStationName.textContent = "FAILED";
+      setTimeout(() => {
+        btnSaveStationName.textContent = "Save";
+      }, 1200);
+    }
+  });
+}
+
+const btnRefresh = el("btnRefresh");
 if (btnRefresh) btnRefresh.addEventListener("click", refresh);
 
 const btnQuit = el("btnQuit");
@@ -792,6 +1061,21 @@ window.addEventListener("DOMContentLoaded", async () => {
   wire();
   bootButtCard(); // ★BUTTカード初期化
 
+setupStartInitial();
+await mountSetupButtCard();
+
+const setupNameInput = el("setupStationName");
+const mainInput = el("stationName");
+
+if (setupNameInput && mainInput) {
+  const currentName =
+    ("value" in mainInput)
+      ? String(mainInput.value || "").trim()
+      : String(mainInput.textContent || "").trim();
+
+  setupNameInput.value = currentName;
+}
+
   // refresh多重実行ガード
   let inFlight = false;
   const tick = async () => {
@@ -864,11 +1148,14 @@ try {
 const h = String(bi?.host || "127.0.0.1").trim();
     const p = String(bi?.port ?? "8000").trim();
     base = `http://${h}:${p}`;
-  }
+  console.log("[FLOW] buttInfo base =", base, "host=", h, "port=", p);
+}
 } catch (_) {}
 
 const r = await fetch(`${base}/status-json.xsl`, { cache: "no-store" });
+console.log("[FLOW] status fetch =", r.status, r.ok, `${base}/status-json.xsl`);
 const t = await r.text();
+console.log("[FLOW] status head =", String(t).slice(0, 160));
 try{
   setLamp("lampIce", true);
   return JSON.parse(t);
@@ -891,22 +1178,23 @@ try{
 
     const j = await fetchIcecastStatusSafe(2);
     const src = j && j.icestats ? j.icestats.source : null;
+console.log("[FLOW] src =", src);
 
-    if (src) {
+if (src) {
 
-      // ★BUTT接続（sourceが存在）した瞬間に支援カードを自動で閉じる（1回だけ）
-      if (!__buttCardAutoClosed) {
-        __buttCardAutoClosed = true;
-        const card = document.getElementById("cardButt");
-        if (card) card.style.display = "none";
-        try { localStorage.setItem("arc_hide_butt_card", "1"); } catch (_) {}
-      }
+  if (!__buttCardAutoClosed) {
+    __buttCardAutoClosed = true;
+    const card = document.getElementById("cardButt");
+    if (card) card.style.display = "none";
+    try { localStorage.setItem("arc_hide_butt_card", "1"); } catch (_) {}
+  }
 
-      setNode("nButt", "ok");
-      if (iceOk) setOnAir("ok", "放送中（ON AIR）", "BUTTが接続され、/asuradio に送信されています。");
-setLamp("lampButt", true);
+  setNode("nButt", "ok");
+  if (iceOk) setOnAir("ok", "放送中（ON AIR）", "BUTTが接続され、/asuradio に送信されています。");
+  setLamp("lampButt", true);
+  setupMarkSourceConnected();
 
-    } else {
+} else {
 
       setNode("nButt", "warn");
       if (iceOk) setOnAir("warn", "停止中（OFF AIR）", "BUTTが未接続です（放送していないだけ）。");

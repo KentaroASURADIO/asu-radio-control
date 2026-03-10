@@ -40,8 +40,8 @@
 
 <div class="arc-header-right">
 
-<button class="arc-setup-button">
-SETUP YOUR ARC
+<button id="btnOpenSetup" class="arc-setup-button" type="button">
+  SETUP YOUR ARC
 </button>
 
 </div>
@@ -279,6 +279,47 @@ SETUP YOUR ARC
   });
 })();
 </script>
+<!-- ARC SETUP MODAL -->
+<div id="arcSetupModal" class="arc-modal" style="display:none;">
+
+  <div class="arc-modal-content">
+
+    <div class="arc-modal-header">
+      <span>ARC SETUP</span>
+      <button id="btnCloseSetup">×</button>
+    </div>
+
+    <div class="arc-modal-body">
+
+      <div id="setupStep1" class="arc-setup-step">
+        <h3>1. BUTT DOWNLOAD</h3>
+        <button id="btnButtDownload" type="button">Download BUTT</button>
+      </div>
+
+      <div id="setupStep2" class="arc-setup-step">
+        <h3>2. BUTT CONNECTION</h3>
+        <div id="setupButtCardHost" class="arc-setup-card-host"></div>
+        <div id="setupButtState" class="arc-setup-step-note">
+          Waiting for SOURCE connection...
+        </div>
+      </div>
+
+      <div id="setupStep3" class="arc-setup-step">
+        <h3>3. STATION NAME</h3>
+        <input id="setupStationName" placeholder="Station Name">
+        <button id="btnSaveStationName" type="button">Save</button>
+      </div>
+
+      <div id="setupSuccess" style="display:none;">
+        SUCCESS! WELCOME TO ARC
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+
 </body>
 </html>
 
