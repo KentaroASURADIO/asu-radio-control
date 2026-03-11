@@ -750,15 +750,19 @@ function copyDirRecursiveOverwrite(src, dst) {
 function copyBundledBinariesIfNeeded(runtimeDir) {
   const bundledNginxDir = resPath("bundled", "nginx");
   const bundledIceDir = resPath("bundled", "icecast");
+  const bundledSslDir = resPath("bundled", "ssl");
 
   const outNginxDir = path.join(runtimeDir, "nginx");
   const outIceDir = path.join(runtimeDir, "icecast");
+  const outSslDir = path.join(runtimeDir, "ssl");
 
   fs.mkdirSync(outNginxDir, { recursive: true });
   fs.mkdirSync(outIceDir, { recursive: true });
+  fs.mkdirSync(outSslDir, { recursive: true });
 
   copyDirRecursiveOverwrite(bundledNginxDir, outNginxDir);
   copyDirRecursiveOverwrite(bundledIceDir, outIceDir);
+  copyDirRecursiveOverwrite(bundledSslDir, outSslDir);
 
   const srcWeb = resPath("templates", "icecast", "web");
   const srcAdmin = resPath("templates", "icecast", "admin");
