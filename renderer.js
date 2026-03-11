@@ -155,6 +155,7 @@ try {
 
   updatePublicLinkPreview();
 } catch (e) {
+
   console.error(e);
 }
 
@@ -837,19 +838,19 @@ if (btnSaveSetup && inputStationName) {
   }
 
   // 公開URL（/s/<slug>/listen）
-  if (btnCopyPublicListen) {
+    if (btnCopyPublicListen) {
     btnCopyPublicListen.addEventListener("click", async () => {
       const baseUrl = await getPublicBaseUrl();
       if (!baseUrl) {
-        btnCopyPublicListen.textContent = "本番URL未設定";
-        setTimeout(() => (btnCopyPublicListen.textContent = "公開URLをコピー"), 1200);
+        btnCopyPublicListen.textContent = "PUBLIC URL NOT SET";
+        setTimeout(() => (btnCopyPublicListen.textContent = "COPY LINK"), 1200);
         return;
       }
-const stationId = getStationId();
-const url = `${BASE_PUBLIC}/u/${stationId}/listen`;
+      const stationId = getStationId();
+      const url = `${BASE_PUBLIC}/u/${stationId}/listen`;
       const ok = await copyText(url);
-      btnCopyPublicListen.textContent = ok ? "公開URLコピーOK" : "コピー失敗";
-      setTimeout(() => (btnCopyPublicListen.textContent = "公開URLをコピー"), 1200);
+      btnCopyPublicListen.textContent = ok ? "LINK COPIED" : "COPY FAILED";
+      setTimeout(() => (btnCopyPublicListen.textContent = "COPY LINK"), 1200);
     });
   }
 
@@ -862,11 +863,10 @@ const url = `${BASE_PUBLIC}/u/${stationId}/listen`;
 
       const base = String(urls.http || urls.https || "").trim().replace(/\/+$/, "");
       if (!base) {
-        toast("LAN内URLが取得できません（Nginx起動を確認）");
+        toast("LAN URL could not be generated. Please start Nginx first.");
         return;
       }
 
-      // host を LAN IP に差し替え
       let fixedBase = base;
       try {
         const u = new URL(base);
@@ -878,10 +878,10 @@ const url = `${BASE_PUBLIC}/u/${stationId}/listen`;
       } catch (_) {}
 
       const stationId = getStationId();
-const url = `${fixedBase}/u/${stationId}/listen`;
+      const url = `${fixedBase}/u/${stationId}/listen`;
       const ok = await copyText(url);
-      btnCopyLanListen.textContent = ok ? "LAN内URLコピーOK" : "コピー失敗";
-      setTimeout(() => (btnCopyLanListen.textContent = "LAN内URLをコピー"), 1200);
+      btnCopyLanListen.textContent = ok ? "LOCAL LINK COPIED" : "COPY FAILED";
+      setTimeout(() => (btnCopyLanListen.textContent = "COPY LOCAL LINK"), 1200);
     });
   }
 
@@ -890,16 +890,16 @@ const url = `${fixedBase}/u/${stationId}/listen`;
     btnCopyPublicEmbed.addEventListener("click", async () => {
       const baseUrl = await getPublicBaseUrl();
       if (!baseUrl) {
-        btnCopyPublicEmbed.textContent = "本番URL未設定";
-        setTimeout(() => (btnCopyPublicEmbed.textContent = "公開URL埋め込みコードをコピー"), 1200);
+        btnCopyPublicEmbed.textContent = "PUBLIC URL NOT SET";
+        setTimeout(() => (btnCopyPublicEmbed.textContent = "COPY EMBED CODE"), 1200);
         return;
       }
       const stationId = getStationId();
-const streamUrl = `${BASE_PUBLIC}/u/${stationId}/listen`;
+      const streamUrl = `${BASE_PUBLIC}/u/${stationId}/listen`;
       const code = buildEmbedCode(streamUrl);
       const ok = await copyText(code);
-      btnCopyPublicEmbed.textContent = ok ? "埋め込みコピーOK" : "コピー失敗";
-      setTimeout(() => (btnCopyPublicEmbed.textContent = "公開URL埋め込みコードをコピー"), 1200);
+      btnCopyPublicEmbed.textContent = ok ? "EMBED CODE COPIED" : "COPY FAILED";
+      setTimeout(() => (btnCopyPublicEmbed.textContent = "COPY EMBED CODE"), 1200);
     });
   }
 
@@ -1261,18 +1261,19 @@ if (src) {
   }
 
   setNode("nButt", "ok");
-  if (iceOk) setOnAir("ok", "放送中（ON AIR）", "BUTTが接続され、/asuradio に送信されています。");
+  if (iceOk) setOnAir("ok", "ON AIR", "BUTT is connected and streaming to /asuradio.");
   setLamp("lampButt", true);
   setupMarkSourceConnected();
 
 } else {
 
       setNode("nButt", "warn");
-      if (iceOk) setOnAir("warn", "停止中（OFF AIR）", "BUTTが未接続です（放送していないだけ）。");
+      if (iceOk) setOnAir("warn", "OFF AIR", "BUTT is not connected. Broadcast is currently off air.");
 setLamp("lampButt", false);
 
     }
   }catch(e){
+
     const msg = String(e && (e.message || e.stack || e));
     console.error("[FLOW] updateFlow failed:", msg);
     setNode("nButt","ng");
@@ -1418,22 +1419,21 @@ function updateBroadcastBanner(st){
   // 正の判定：Icecastにsourceが刺さってるか（BUTT接続＝放送中）
   const live = !!(st && st.icecast && st.icecast.live);
 
-  if(live){
-    el.textContent = "🟢 ON AIR";
+   if(live){
+    el.textContent = "ON AIR";
     el.style.background = "#22c55e";
     el.style.color = "#062713";
-    el.title = "放送中（BUTT→Icecast が接続されています）";
+    el.title = "ON AIR (BUTT → Icecast is connected)";
   }else{
-    el.textContent = "🔴 OFF AIR(放送停止中）";
+    el.textContent = "OFF AIR";
     el.style.background = "#ef4444";
     el.style.color = "#2a060c";
-    el.title = "BUTTが未接続です。放送は停止中です。";
+    el.title = "BUTT is not connected. Broadcast is currently off air.";
   }
 
-  // もしバナーの下に説明テキスト欄があるなら（任意）
   const info = document.getElementById("broadcastBannerInfo");
   if(info){
-    info.textContent = live ? "放送中です" : "BUTTが未接続です。放送は停止中です。";
+    info.textContent = live ? "Broadcast is on air." : "BUTT is not connected. Broadcast is currently off air.";
   }
 }
 
