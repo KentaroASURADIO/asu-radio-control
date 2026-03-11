@@ -1466,23 +1466,62 @@ out.totalAccess = { total: 0, dailyDate: "" };
   return out;
 });
 
-
 async function createWindow() {
   const win = new BrowserWindow({
-  width: 880,
+    width: 880,
     height: 550,
+    show: false,
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
     },
   });
 
-globalThis.__MAIN_WIN__ = win;  
+  globalThis.__MAIN_WIN__ = win;
+
+  win.once("ready-to-show", () => {
+    try {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    } catch (e) {
+      console.error("[window] ready-to-show error", String(e));
+    }
+  });
+
+  win.webContents.on("did-fail-load", (_e, code, desc, url) => {
+    console.error("[window] did-fail-load", { code, desc, url });
+    try {
+      win.show();
+      win.focus();
+    } catch (_) {}
+  });
 
   // --- renderer console -> terminal ---
   win.webContents.on("console-message", (_e, level, message, line, sourceId) => {
     console.log(`[renderer] L${level} ${message} (${sourceId}:${line})`);
   });
-await win.loadFile("ui_v2/index.arcv2.html");
+
+  try {
+    await win.loadFile("ui_v2/index.arcv2.html");
+  } catch (e) {
+    console.error("[window] loadFile failed", String(e));
+    try {
+      win.show();
+      win.focus();
+    } catch (_) {}
+    throw e;
+  }
+
+  setTimeout(() => {
+    try {
+      if (!win.isDestroyed() && !win.isVisible()) {
+        console.log("[window] fallback show");
+        win.show();
+        win.focus();
+      }
+    } catch (_) {}
+  }, 1500);
 }
 
 // -------- 襍ｷ蜍輔ヵ繝ｭ繝ｼ --------
