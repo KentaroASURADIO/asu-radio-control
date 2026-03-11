@@ -599,17 +599,16 @@ outline:none;
 ARC FOOTER
 ========================= */
 .arc-footer{
+  width:100%;
+  max-width:calc(var(--arc-hud-w) + var(--arc-stage-gap) + var(--arc-main-left-w) + var(--arc-stage-gap) + var(--arc-qr-w));
+  margin:12px auto 0;
 
-width:calc(var(--arc-hud-w) + var(--arc-stage-gap) + var(--arc-main-left-w) + var(--arc-stage-gap) + var(--arc-qr-w));
-margin:12px auto 0;
+  display:grid;
+grid-template-columns: var(--arc-hud-w) 1fr auto;
+  column-gap:var(--arc-stage-gap);
+  align-items:center;
 
-display:grid;
-grid-template-columns: var(--arc-hud-w) var(--arc-main-left-w) var(--arc-qr-w);
-column-gap:var(--arc-stage-gap);
-align-items:center;
-
-box-sizing:border-box;
-
+  box-sizing:border-box;
 }
 
 .arc-footer-left,
@@ -666,25 +665,27 @@ text-align:center;
 }
 
 .arc-footer-right{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  justify-content:center;
+  margin-left:auto;
 
-display:flex;
-align-items:center;
-justify-content:flex-end;
+  font-size:11px;
+  font-weight:400;
+  line-height:1.1;
 
-font-size:11px;
-font-weight:400;
-line-height:1;
+  color:#ffffff;
+  opacity:0.75;
 
-color:#ffffff;
-opacity:0.75;
-
-text-align:right;
-
+  text-align:right;
 }
 
 .arc-footer-plan{
-color:inherit;
+  white-space:nowrap;
+  color:inherit;
 }
+
 /* ========================
 ARC RUNTIME BOX
 JS injection point

@@ -1455,6 +1455,56 @@ function isMountLive(stats, mount){
 // ===== Billing / Trial UI =====
 let __billingFooterBusy = false;
 
+const MAX_STATIONS = 999;
+const FINAL_REVIEW_THRESHOLD = 10;
+
+const ARC_PRICE_PHASES = [
+  { upTo: 99,  price: 7000 },
+  { upTo: 199, price: 11000 },
+  { upTo: 299, price: 15000 },
+  { upTo: 399, price: 19000 },
+  { upTo: 599, price: 23000 },
+  { upTo: 799, price: 27000 },
+  { upTo: 999, price: 30000 },
+];
+
+function clampJoined(joined) {
+  const n = Number(joined || 0);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(Math.max(Math.floor(n), 0), MAX_STATIONS);
+}
+
+function getArcPricing(joinedRaw) {
+  const joined = clampJoined(joinedRaw);
+  const remaining = Math.max(0, MAX_STATIONS - joined);
+
+  const currentPhase =
+    ARC_PRICE_PHASES.find(p => joined <= p.upTo) ||
+    ARC_PRICE_PHASES[ARC_PRICE_PHASES.length - 1];
+
+  const currentIndex = ARC_PRICE_PHASES.findIndex(p => p === currentPhase);
+  const nextPhase =
+    currentIndex >= 0 && currentIndex < ARC_PRICE_PHASES.length - 1
+      ? ARC_PRICE_PHASES[currentIndex + 1]
+      : ARC_PRICE_PHASES[ARC_PRICE_PHASES.length - 1];
+
+  let uiState = "normal";
+  if (joined >= MAX_STATIONS) {
+    uiState = "sold_out";
+  } else if (remaining <= FINAL_REVIEW_THRESHOLD) {
+    uiState = "final_availability";
+  }
+
+  return {
+    joined,
+    remaining,
+    currentPrice: currentPhase.price,
+    nextPrice: nextPhase.price,
+    finalPrice: ARC_PRICE_PHASES[ARC_PRICE_PHASES.length - 1].price,
+    uiState,
+  };
+}
+
 async function refreshBillingFooter(){
   if (__billingFooterBusy) return;
   __billingFooterBusy = true;
@@ -1479,6 +1529,17 @@ const minsLeft  = (totalMinLeft !== null) ? (totalMinLeft % 60) : null;
 
 const locked = Number(b.priceLockedJPY || 0) || 0;
 const market = Number(b.marketPriceJPY || 0) || 0;
+
+const joinedRaw =
+  Number(
+    b.activeStations ??
+    b.joinedStations ??
+    b.stationsJoined ??
+    b.activeCount ??
+    0
+  ) || 0;
+
+const arc = getArcPricing(joinedRaw);
 
 // ===== DOM =====
 const trialBar = document.getElementById("trialTop");
@@ -1613,10 +1674,26 @@ if (trialBar && trialText) {
 if (checkoutBtn) {
   checkoutBtn.style.display = trialActive ? "flex" : "none";
 
-  // click handler（古い /checkout 直リンクは廃止）
+  if (arc.uiState === "sold_out") {
+    checkoutBtn.textContent = "ARC IS CURRENTLY FULL";
+    checkoutBtn.disabled = true;
+  } else if (arc.uiState === "final_availability") {
+    checkoutBtn.textContent = "REQUEST ACCESS";
+    checkoutBtn.disabled = false;
+  } else {
+    checkoutBtn.textContent = "CHECKOUT";
+    checkoutBtn.disabled = false;
+  }
+
   checkoutBtn.onclick = async () => {
+    if (arc.uiState === "sold_out") return;
+
+    if (arc.uiState === "final_availability") {
+      alert("Final availability: registrations are now reviewed manually.");
+      return;
+    }
+
     try {
-      // main 側が stationId を確定し、Workerから checkout URL を取って返す
       const r = await window.asu.getCheckoutUrl();
       const url = r && r.url ? String(r.url) : "";
       if (!url) throw new Error("checkout url empty");
@@ -1768,10 +1845,12 @@ if (restoreRunBtn && !restoreRunBtn.dataset.bound) {
 }
 
 if (pEl) {
-  pEl.textContent = locked ? ("¥" + locked.toLocaleString() + " / mo") : "¥-- / mo";
+  pEl.textContent = `  CURRENT ¥${arc.currentPrice.toLocaleString()} / month`;
 }
+
 if (mEl) {
-  mEl.textContent = market ? ("Market ¥" + market.toLocaleString()) : "Market ¥--";
+  mEl.textContent =
+  `  NEXT ¥${arc.nextPrice.toLocaleString()} · FINAL ¥${arc.finalPrice.toLocaleString()} · STATIONS ${arc.joined}/${MAX_STATIONS}`;
 }
 
   } catch (_) {
