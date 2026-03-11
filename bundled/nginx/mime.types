@@ -1,0 +1,13 @@
+types {
+    text/html                              html htm shtml;
+    text/css                               css;
+    application/javascript                 js;  # これだけを残す
+    image/gif                              gif;
+    image/jpeg                             jpeg jpg;
+    image/png                              png;
+    application/font-woff2                 woff2;
+    application/font-woff                  woff;
+    application/font-ttf                   ttf;
+    application/vnd.ms-fontobject          eot;
+}
+

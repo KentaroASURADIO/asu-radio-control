@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta http-equiv="Cache-Control" content="no-store">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>Full House</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:0;background:#0b0b10;color:#f5f5f7}
+    .wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+    .card{max-width:520px;width:100%;background:#151522;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:22px 20px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+    .badge{display:inline-block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
+    h1{font-size:22px;margin:10px 0 12px}
+    p{line-height:1.55;margin:10px 0;opacity:.92}
+    .hint{opacity:.75;font-size:13px;margin-top:14px}
+    .btn{margin-top:16px;display:inline-block;padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.14);text-decoration:none;color:#f5f5f7}
+    .btn:hover{background:rgba(255,255,255,.06)}
+    .mini{margin-top:10px;font-size:12px;opacity:.75}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="badge">🎙️ Full House</div>
+      <h1>Wow! That's a lot of listeners.</h1>
+      <p>Our little radio station only has so many seats.<br/>Right now they're all taken.</p>
+      <p>Give it a moment and try again.<br/>Someone might step out for coffee ☕</p>
+
+      <a class="btn" id="btnTry" href="#">Try again</a>
+      <div class="mini" id="mini">Checking for an open seat…</div>
+
+      <div class="hint">This isn't an error. It's just a capacity limit.</div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const params = new URLSearchParams(location.search);
+  const back = params.get("back") || "/";
+
+  const mini = document.getElementById("mini");
+  function setMini(t){ if(mini) mini.textContent = String(t||""); }
+
+  async function checkAndBack(){
+    try{
+      // “席が空いたか”を軽く判定（HTMLじゃなければ音声が返る）
+      const r = await fetch("/asuradio", {
+        method: "GET",
+        cache: "no-store",
+        headers: { "Range": "bytes=0-0" }
+      });
+
+      const ct = (r.headers.get("content-type") || "").toLowerCase();
+
+      // 429: まだ混雑（full house と同系統の扱い）
+      if (r.status === 429){
+        setMini("Still busy. Waiting…");
+        return false;
+      }
+
+      // HTMLなら full.html が返っている＝まだ満席
+      if (ct.includes("text/html")){
+        setMini("Still full. Try again soon…");
+        return false;
+      }
+
+      // 音声が返る＝席が空いた → 元の listen に戻す
+      setMini("Seat found! Returning…");
+      location.href = back;
+      return true;
+    }catch(_){
+      setMini("Network hiccup. Try again…");
+      return false;
+    }
+  }
+
+const btn = document.getElementById("btnTry");
+if (btn){
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+
+    const params = new URLSearchParams(location.search);
+    const back = params.get("back") || "/u/3114c8432530/listen";
+
+    const sep = back.includes("?") ? "&" : "?";
+    location.replace(back + sep + "t=" + Date.now());
+  });
+} 
+
+
+  // 放置でも勝手に戻れる（2.5秒ごと）
+  setTimeout(checkAndBack, 300);
+  // setInterval(checkAndBack, 2500);
+})();
+</script>
+</body>
+</html>

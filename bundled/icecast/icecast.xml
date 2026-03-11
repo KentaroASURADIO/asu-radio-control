@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<icecast>
+  <location>YAMAGATA</location>
+  <admin>support@example.com</admin>
+
+  <limits>
+    <clients>10000</clients>
+    <sources>2</sources>
+    <queue-size>1048576</queue-size>
+    <client-timeout>30</client-timeout>
+    <header-timeout>15</header-timeout>
+    <source-timeout>10</source-timeout>
+    <burst-on-connect>1</burst-on-connect>
+    <burst-size>65535</burst-size>
+  </limits>
+
+  <authentication>
+    <source-user>source</source-user>
+    <source-password>CnNiPnDQy_fwdTE4KCPa</source-password>
+    <relay-password>LSssg2pAa4PmhWXtw6FL</relay-password>
+    <admin-user>admin</admin-user>
+    <admin-password>782YYBjGxQrBpY-mn9G3</admin-password>
+  </authentication>
+
+  <hostname>127.0.0.1</hostname>
+
+  <listen-socket>
+    <bind-address>0.0.0.0</bind-address>
+    <port>8000</port>
+  </listen-socket>
+
+  <http-headers>
+    <header name="Access-Control-Allow-Origin" value="*" />
+  </http-headers>
+
+  <mount type="normal">
+    <mount-name>/asuradio</mount-name>
+    <password>CnNiPnDQy_fwdTE4KCPa</password>
+    <max-listeners>10000</max-listeners>
+    <public>1</public>
+    <hidden>0</hidden>
+    <no-yp>1</no-yp>
+    <fallback-override>1</fallback-override>
+    <fallback-when-full>1</fallback-when-full>
+    <http-headers>
+      <header name="Access-Control-Allow-Origin" value="*" />
+    </http-headers>
+  </mount>
+
+  <fileserve>1</fileserve>
+
+  <paths>
+    <pidfile>C:&#x2F;Users&#x2F;coppe&#x2F;AppData&#x2F;Roaming&#x2F;asu-radio-control&#x2F;runtime/icecast/icecast.pid</pidfile>
+    <basedir>C:&#x2F;Users&#x2F;coppe&#x2F;AppData&#x2F;Roaming&#x2F;asu-radio-control&#x2F;runtime</basedir>
+    <logdir>C:&#x2F;Users&#x2F;coppe&#x2F;AppData&#x2F;Roaming&#x2F;asu-radio-control&#x2F;runtime/logs</logdir>
+    <webroot>C:&#x2F;Users&#x2F;coppe&#x2F;AppData&#x2F;Roaming&#x2F;asu-radio-control&#x2F;runtime/web</webroot>
+    <adminroot>C:&#x2F;Users&#x2F;coppe&#x2F;AppData&#x2F;Roaming&#x2F;asu-radio-control&#x2F;runtime/admin</adminroot>
+  </paths>
+
+  <logging>
+    <accesslog>access.log</accesslog>
+    <errorlog>error.log</errorlog>
+    <loglevel>3</loglevel>
+    <logsize>10000</logsize>
+  </logging>
+
+  <security>
+    <chroot>0</chroot>
+  </security>
+</icecast>
