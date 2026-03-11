@@ -730,36 +730,46 @@ function copyDirRecursiveSync(src, dst){
   return copyDirRecursiveIfMissing(src, dst);
 }
 
+function copyDirRecursiveOverwrite(src, dst) {
+  if (!fs.existsSync(src)) return;
+  fs.mkdirSync(dst, { recursive: true });
+
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, entry.name);
+    const d = path.join(dst, entry.name);
+
+    if (entry.isDirectory()) {
+      copyDirRecursiveOverwrite(s, d);
+    } else {
+      fs.mkdirSync(path.dirname(d), { recursive: true });
+      fs.copyFileSync(s, d);
+    }
+  }
+}
+
 function copyBundledBinariesIfNeeded(runtimeDir) {
-  // bundled 螳滉ｽ薙・ resources/bundled 縺ｫ縺ゅｋ諠ｳ螳夲ｼ磯幕逋ｺ荳ｭ縺ｯ ./bundled・・
-const isWin = process.platform === "win32";
+  const bundledNginxDir = resPath("bundled", "nginx");
+  const bundledIceDir = resPath("bundled", "icecast");
 
-const bundledNginx = resPath("bundled", "nginx", "nginx");
-const bundledIce = resPath("bundled", "icecast", "icecast");
+  const outNginxDir = path.join(runtimeDir, "nginx");
+  const outIceDir = path.join(runtimeDir, "icecast");
 
-const outNginx = path.join(runtimeDir, "nginx", isWin ? "nginx.exe" : "nginx");
-const outIce = path.join(runtimeDir, "icecast", isWin ? "icecast.exe" : "icecast");
+  fs.mkdirSync(outNginxDir, { recursive: true });
+  fs.mkdirSync(outIceDir, { recursive: true });
 
-  if (!fs.existsSync(outNginx)) {
-    fs.copyFileSync(bundledNginx, outNginx);
-    fs.chmodSync(outNginx, 0o755);
-  }
-  if (!fs.existsSync(outIce)) {
-    fs.copyFileSync(bundledIce, outIce);
-    fs.chmodSync(outIce, 0o755);
-  }
+  copyDirRecursiveOverwrite(bundledNginxDir, outNginxDir);
+  copyDirRecursiveOverwrite(bundledIceDir, outIceDir);
 
-  // --- icecast web/admin assets (status-json.xsl 縺ｪ縺ｩ) ---
   const srcWeb = resPath("templates", "icecast", "web");
   const srcAdmin = resPath("templates", "icecast", "admin");
   const dstWeb = path.join(runtimeDir, "web");
   const dstAdmin = path.join(runtimeDir, "admin");
-  copyDirRecursiveIfMissing(srcWeb, dstWeb);
-  copyDirRecursiveIfMissing(srcAdmin, dstAdmin);
-  // --- nginx html assets (listen.html etc.) ---
-  const srcNginxHtml = resPath("templates", "nginx", "html");
-  const dstNginxHtml = path.join(runtimeDir, "nginx", "html");
-  copyDirRecursiveSync(srcNginxHtml, dstNginxHtml);
+
+  fs.mkdirSync(dstWeb, { recursive: true });
+  fs.mkdirSync(dstAdmin, { recursive: true });
+
+  copyDirRecursiveOverwrite(srcWeb, dstWeb);
+  copyDirRecursiveOverwrite(srcAdmin, dstAdmin);
 }
 
 function isoNow() { return new Date().toISOString(); }
@@ -1130,11 +1140,21 @@ function startIcecast(runtimeDir, iceConf) {
 
  const bin = path.join(runtimeDir, "icecast", process.platform === "win32" ? "icecast.exe" : "icecast");
 
-icecastProc = spawn(bin, ["-c", iceConf], {
-  cwd: path.join(runtimeDir, "icecast"),
-  stdio: ["ignore", "pipe", "pipe"],
-  detached: false,
-});
+appendBootLog("boot: spawn icecast " + bin);
+
+try {
+
+  icecastProc = spawn(bin, ["-c", iceConf], {
+    cwd: path.join(runtimeDir, "icecast"),
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: false,
+  });
+
+} catch (e) {
+  appendBootLog("boot: spawn icecast failed " + String(e));
+  console.error("spawn icecast failed", e);
+  return;
+}
 
   icecastProc.stdout.on("data", (d) => {
     console.log("[icecast]", d.toString());
@@ -1598,10 +1618,13 @@ appendBootLog("boot: config loaded");
 
   const runtimeDir = getRuntimeDir();
   appendBootLog("boot: before copyBundledBinariesIfNeeded");
+
+
 copyBundledBinariesIfNeeded(runtimeDir);
   appendBootLog("boot: before renderConfigsIfNeeded");
 const { iceConf, ngxConf } = await renderConfigsIfNeeded(runtimeDir, appConfig);
 appendBootLog("boot: renderConfigsIfNeeded done");
+appendBootLog("boot: STEP A");
 
   try {
     ensureNginxHttps(ngxConf, runtimeDir, appConfig);
@@ -1617,27 +1640,31 @@ const httpPort =
 const httpsPort =
   (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.nginxHttps) || 8443;
 
+appendBootLog("boot: STEP B");
 const iceUp = await isPortListening("127.0.0.1", icePort);
 const httpUp = await isPortListening("127.0.0.1", httpPort);
 const httpsUp = await isPortListening("127.0.0.1", httpsPort);
 
 if (!iceUp) {
   console.log("[boot] icecast not listening -> start");
-  startIcecast(runtimeDir, iceConf);
+  appendBootLog("boot: STEP C");
+startIcecast(runtimeDir, iceConf);
 } else {
   console.log("[boot] icecast already listening -> skip");
 }
 
 if (!httpUp || !httpsUp) {
   console.log("[boot] nginx not listening -> start", { httpUp, httpsUp });
-  startNginx(runtimeDir, ngxConf);
+  appendBootLog("boot: STEP D");
+startNginx(runtimeDir, ngxConf);
 } else {
   console.log("[boot] nginx already listening -> skip");
 }
 
 // ---- boot wait (healthz): nginx https /healthz 縺・200 縺ｫ縺ｪ繧九∪縺ｧ蠕・▽ ----
 try {
-  await waitHttpOk(`https://127.0.0.1:${httpsPort}/healthz`, 80, 250, 1200); // 譛螟ｧ20遘・
+  appendBootLog("boot: STEP E");
+await waitHttpOk(`https://127.0.0.1:${httpsPort}/healthz`, 80, 250, 1200); // 譛螟ｧ20遘・
   console.log("[boot] healthz ok");
 } catch (e) {
   console.error("[boot] healthz not ok", String(e));
@@ -1648,6 +1675,7 @@ startWatchdog(runtimeDir, iceConf, ngxConf);
 // Tunnel縺ｯ譛蠕・
 try { tunnelManager.start(); } catch (e) { console.log("[tunnel] start error", String(e)); }
 
+appendBootLog("boot: STEP F");
 appendBootLog("boot: before createWindow");
 await createWindow();
 appendBootLog("boot: after createWindow");
