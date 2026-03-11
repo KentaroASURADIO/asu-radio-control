@@ -44,6 +44,28 @@ function estimateDevicesFromConnections(connections){
   return Math.ceil(n / 2);
 }
 
+function formatLocalTime(now = new Date()){
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mi = String(now.getMinutes()).padStart(2, "0");
+  const ss = String(now.getSeconds()).padStart(2, "0");
+  return `${hh}:${mi}:${ss}`;
+}
+
+function renderLocalTime(){
+  const node = document.getElementById("arcLocalTime");
+  if (!node) return;
+  node.textContent = formatLocalTime(new Date());
+}
+
+function startLocalTimeClock(){
+  renderLocalTime();
+
+  if (window.__asuLocalTimeTimer) return;
+  window.__asuLocalTimeTimer = setInterval(() => {
+    renderLocalTime();
+  }, 1000);
+}
+
 async function refresh(){
   try{
     const urls = await window.asu.getUrls();
@@ -1133,6 +1155,7 @@ if (setupNameInput && mainInput) {
   };
 
   await tick();
+  startLocalTimeClock();
   window.__asuRefreshTimer = setInterval(tick, 2000);
 
 // ===== BEGIN: onboarding debug + guide reset wiring =====
