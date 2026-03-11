@@ -848,6 +848,18 @@ function normalizeSessionKeyPart(v){
   return s || "-";
 }
 
+function normalizeRefererForSessionKey(v){
+  const s = normalizeSessionKeyPart(v);
+  if (s === "-") return "-";
+
+  try {
+    const u = new URL(s);
+    return `${u.origin}${u.pathname}`;
+  } catch (_) {
+    return s.split("?")[0].split("#")[0] || "-";
+  }
+}
+
 function countSessionStartsFromAccessChunk(text, previousRecentSessions = {}, sessionWindowSec = 30){
   if (!text) {
     return {
@@ -876,7 +888,7 @@ function countSessionStartsFromAccessChunk(text, previousRecentSessions = {}, se
     const rawTime = m[2] || "";
     const request = m[3] || "";
     const status = Number(m[4] || 0);
-    const referer = normalizeSessionKeyPart(m[5]);
+    const referer = normalizeRefererForSessionKey(m[5]);
     const userAgent = normalizeSessionKeyPart(m[6]);
 
     if (!request.startsWith("GET /asuradio")) continue;
@@ -920,11 +932,29 @@ function syncAnalyticsFromAccessLog(userDataDir, cfg){
 
     let offset = Number(a.nginxAccess.offset || 0);
 
-    // ログローテート / truncate 対策
-    if ((a.nginxAccess.fileId && a.nginxAccess.fileId !== currentFileId) || offset > stat.size){
-      offset = 0;
-      a.nginxAccess.recentSessions = {};
-    }
+const needsInitialBaseline =
+  !a.nginxAccess.fileId &&
+  Number(a.nginxAccess.offset || 0) === 0 &&
+  stat.size > 0;
+
+if (needsInitialBaseline) {
+  a.nginxAccess.offset = stat.size;
+  a.nginxAccess.fileId = currentFileId;
+  a.nginxAccess.recentSessions = {};
+  a.nginxAccess.lastScanAt = new Date().toISOString();
+
+  return {
+    added: 0,
+    total: Number(a.totalListeningSessions || 0),
+    baselineOnly: true
+  };
+}
+
+// truncate 対策
+if (offset > stat.size){
+  offset = 0;
+  a.nginxAccess.recentSessions = {};
+}
 
     let added = 0;
 
