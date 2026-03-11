@@ -56,6 +56,17 @@ app.on("second-instance", () => {
 });
 const path = require("path");
 const fs = require("fs");
+
+function appendBootLog(line) {
+  try {
+    const dir = app.getPath("userData");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, "boot.log");
+    const ts = new Date().toISOString();
+    fs.appendFileSync(file, `[${ts}] ${line}\n`, "utf8");
+  } catch (_) {}
+}
+
 const { spawn } = require("child_process");
 const axios = require("axios");
 const keytar = require("keytar");
@@ -721,11 +732,13 @@ function copyDirRecursiveSync(src, dst){
 
 function copyBundledBinariesIfNeeded(runtimeDir) {
   // bundled 螳滉ｽ薙・ resources/bundled 縺ｫ縺ゅｋ諠ｳ螳夲ｼ磯幕逋ｺ荳ｭ縺ｯ ./bundled・・
-  const bundledNginx = resPath("bundled", "nginx", "nginx");
-  const bundledIce = resPath("bundled", "icecast", "icecast");
+const isWin = process.platform === "win32";
 
-  const outNginx = path.join(runtimeDir, "nginx", "nginx");
-  const outIce = path.join(runtimeDir, "icecast", "icecast");
+const bundledNginx = resPath("bundled", "nginx", "nginx");
+const bundledIce = resPath("bundled", "icecast", "icecast");
+
+const outNginx = path.join(runtimeDir, "nginx", isWin ? "nginx.exe" : "nginx");
+const outIce = path.join(runtimeDir, "icecast", isWin ? "icecast.exe" : "icecast");
 
   if (!fs.existsSync(outNginx)) {
     fs.copyFileSync(bundledNginx, outNginx);
@@ -1467,6 +1480,8 @@ out.totalAccess = { total: 0, dailyDate: "" };
 });
 
 async function createWindow() {
+  appendBootLog("createWindow: enter");
+
   const win = new BrowserWindow({
     width: 880,
     height: 550,
@@ -1477,55 +1492,74 @@ async function createWindow() {
     },
   });
 
+  appendBootLog("createWindow: BrowserWindow created");
   globalThis.__MAIN_WIN__ = win;
 
   win.once("ready-to-show", () => {
+    appendBootLog("createWindow: ready-to-show");
     try {
       if (win.isMinimized()) win.restore();
       win.show();
       win.focus();
+      appendBootLog("createWindow: show+focus done");
     } catch (e) {
-      console.error("[window] ready-to-show error", String(e));
+      appendBootLog("createWindow: ready-to-show error " + String(e));
     }
   });
 
   win.webContents.on("did-fail-load", (_e, code, desc, url) => {
-    console.error("[window] did-fail-load", { code, desc, url });
+    appendBootLog(`createWindow: did-fail-load code=${code} desc=${desc} url=${url}`);
     try {
       win.show();
       win.focus();
-    } catch (_) {}
+      appendBootLog("createWindow: forced show after did-fail-load");
+    } catch (e) {
+      appendBootLog("createWindow: forced show error " + String(e));
+    }
   });
 
-  // --- renderer console -> terminal ---
+  win.webContents.on("render-process-gone", (_e, details) => {
+    appendBootLog("createWindow: render-process-gone " + JSON.stringify(details));
+  });
+
   win.webContents.on("console-message", (_e, level, message, line, sourceId) => {
     console.log(`[renderer] L${level} ${message} (${sourceId}:${line})`);
+    appendBootLog(`[renderer] L${level} ${message} (${sourceId}:${line})`);
   });
 
   try {
+    const target = path.join(__dirname, "ui_v2", "index.arcv2.html");
+    appendBootLog("createWindow: loadFile target=" + target);
     await win.loadFile("ui_v2/index.arcv2.html");
+    appendBootLog("createWindow: loadFile success");
   } catch (e) {
-    console.error("[window] loadFile failed", String(e));
+    appendBootLog("createWindow: loadFile failed " + String(e));
     try {
       win.show();
       win.focus();
-    } catch (_) {}
+      appendBootLog("createWindow: forced show after loadFile catch");
+    } catch (err) {
+      appendBootLog("createWindow: forced show catch error " + String(err));
+    }
     throw e;
   }
 
   setTimeout(() => {
     try {
       if (!win.isDestroyed() && !win.isVisible()) {
-        console.log("[window] fallback show");
+        appendBootLog("createWindow: fallback show");
         win.show();
         win.focus();
       }
-    } catch (_) {}
+    } catch (e) {
+      appendBootLog("createWindow: fallback show error " + String(e));
+    }
   }, 1500);
 }
 
 // -------- 襍ｷ蜍輔ヵ繝ｭ繝ｼ --------
 app.whenReady().then(async() => {
+  appendBootLog("whenReady: enter");
   if (!acquireLockOrExit()) return;
   // Total Access: 襍ｷ蜍墓凾繧ｭ繝｣繝・メ繧｢繝・・ + 00:00譖ｴ譁ｰ繧ｹ繧ｱ繧ｸ繝･繝ｼ繝ｫ
   try{
@@ -1538,6 +1572,7 @@ app.whenReady().then(async() => {
   }catch(_){}
 
   scheduleDailyTotalAccessUpdate();
+appendBootLog("boot: before get userData");
 const userDataDir = app.getPath("userData");
 const cfgRes = loadConfig(userDataDir);
 
@@ -1559,10 +1594,14 @@ if (deviceChanged) {
 
 console.log("Loaded config:", appConfig);
 CURRENT_CONFIG = appConfig;
+appendBootLog("boot: config loaded");
 
   const runtimeDir = getRuntimeDir();
-  copyBundledBinariesIfNeeded(runtimeDir);
-  const { iceConf, ngxConf } = await renderConfigsIfNeeded(runtimeDir, appConfig);
+  appendBootLog("boot: before copyBundledBinariesIfNeeded");
+copyBundledBinariesIfNeeded(runtimeDir);
+  appendBootLog("boot: before renderConfigsIfNeeded");
+const { iceConf, ngxConf } = await renderConfigsIfNeeded(runtimeDir, appConfig);
+appendBootLog("boot: renderConfigsIfNeeded done");
 
   try {
     ensureNginxHttps(ngxConf, runtimeDir, appConfig);
@@ -1609,7 +1648,9 @@ startWatchdog(runtimeDir, iceConf, ngxConf);
 // Tunnel縺ｯ譛蠕・
 try { tunnelManager.start(); } catch (e) { console.log("[tunnel] start error", String(e)); }
 
+appendBootLog("boot: before createWindow");
 await createWindow();
+appendBootLog("boot: after createWindow");
 });
 
 // 邨ゆｺ・凾縺ｫ豁｢繧√ｋ
@@ -1628,7 +1669,8 @@ app.on("window-all-closed", () => {
 ipcMain.handle("asu:trial-start-if-needed", async (_ev, meta) => {
   try {
     const userDataDir = app.getPath("userData");
-    const cfgRes = loadConfig(userDataDir);
+    appendBootLog("boot: before loadConfig");
+const cfgRes = loadConfig(userDataDir);
     const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
 
     const b = cfg.billing || (cfg.billing = {});
