@@ -11,9 +11,29 @@
 
 <title>Listen</title>
 <style>
-  :root{
-    --muted:#6b7280;
-  }
+:root{
+  --muted:#6b7280;
+
+  --page-bg:#f6f8fb;
+  --page-text:#0f172a;
+  --panel-bg:#ffffff;
+  --panel-border:#dbe4f0;
+  --panel-shadow:0 10px 30px rgba(15,23,42,0.08);
+
+  --title-text:#0f172a;
+  --status-text:#334155;
+  --powered-text:#64748b;
+
+  --btn-bg:linear-gradient(180deg,#ffffff 0%,#e8eef7 100%);
+  --btn-border:#cbd5e1;
+  --btn-text:#0f172a;
+  --btn-shadow:0 2px 6px rgba(15,23,42,0.10);
+
+  --style-btn-bg:rgba(255,255,255,0.92);
+  --style-btn-border:#cbd5e1;
+  --style-btn-text:#0f172a;
+}
+
   body{
     margin:0;
     font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;
@@ -93,20 +113,126 @@
     color:var(--muted);
     font-weight:650;
   }
+
+  body{
+    background:var(--page-bg);
+    color:var(--page-text);
+  }
+
+  .wrap{
+    background:var(--panel-bg);
+    border:1px solid var(--panel-border);
+    box-shadow:var(--panel-shadow);
+  }
+
+  h2#station{
+    color:var(--title-text);
+  }
+
+  .status{
+    color:var(--status-text);
+  }
+
+  .powered{
+    color:var(--powered-text);
+  }
+
+  .btn{
+    background:var(--btn-bg);
+    border:1px solid var(--btn-border);
+    color:var(--btn-text);
+    box-shadow:var(--btn-shadow);
+  }
+
+  .listen-style-btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:78px;
+    height:58px;
+    padding:0 12px;
+    border-radius:16px;
+    border:1px solid var(--style-btn-border);
+    background:var(--style-btn-bg);
+    color:var(--style-btn-text);
+    box-shadow:0 2px 6px rgba(15,23,42,0.08);
+    font-weight:700;
+    font-size:12px;
+    letter-spacing:0.08em;
+    cursor:pointer;
+    transition:transform .15s ease, opacity .15s ease, border-color .15s ease;
+  }
+
+  .listen-style-btn:hover{
+    transform:translateY(-1px);
+  }
+
+  .listen-style-btn:active{
+    transform:scale(0.96);
+  }
+
+  .listen-style-btn:focus-visible{
+    outline:2px solid #60a5fa;
+    outline-offset:2px;
+  }
+
+  body.theme-default{
+    --page-bg:#f6f8fb;
+    --page-text:#0f172a;
+    --panel-bg:#ffffff;
+    --panel-border:#dbe4f0;
+    --panel-shadow:0 10px 30px rgba(15,23,42,0.08);
+
+    --title-text:#0f172a;
+    --status-text:#334155;
+    --powered-text:#64748b;
+
+    --btn-bg:linear-gradient(180deg,#ffffff 0%,#e8eef7 100%);
+    --btn-border:#cbd5e1;
+    --btn-text:#0f172a;
+    --btn-shadow:0 2px 6px rgba(15,23,42,0.10);
+
+    --style-btn-bg:rgba(255,255,255,0.92);
+    --style-btn-border:#cbd5e1;
+    --style-btn-text:#0f172a;
+  }
+
+  body.theme-arc{
+    --page-bg:radial-gradient(circle at top, #0f172a 0%, #08101f 45%, #050b16 100%);
+    --page-text:#e6f1ff;
+    --panel-bg:rgba(10,18,32,0.88);
+    --panel-border:rgba(87,208,255,0.24);
+    --panel-shadow:0 16px 46px rgba(0,0,0,0.42);
+
+    --title-text:#f8fbff;
+    --status-text:#b9d7ff;
+    --powered-text:#7fb3ff;
+
+    --btn-bg:linear-gradient(180deg,#16243d 0%,#0d1728 100%);
+    --btn-border:rgba(87,208,255,0.28);
+    --btn-text:#eaf4ff;
+    --btn-shadow:0 8px 22px rgba(5,11,22,0.35);
+
+    --style-btn-bg:linear-gradient(180deg,#132238 0%,#0b1525 100%);
+    --style-btn-border:rgba(87,208,255,0.34);
+    --style-btn-text:#dff4ff;
+  }
+
 </style>
 </head>
 
-<body>
+<body class="theme-default">
 <div class="wrap">
 <h2 id="station">{{stationName}}</h2>
 
   <audio id="p" preload="none" playsinline></audio>
 
-  <div class="controls">
-    <button class="btn" id="play" aria-label="Play">▶︎</button>
-    <button class="btn" id="stop" aria-label="Stop">◾️</button>
-    <button class="btn" id="reconnect" aria-label="Reconnect">↻</button>
-  </div>
+<div class="controls">
+  <button class="btn" id="play" aria-label="Play">▶︎</button>
+  <button class="btn" id="stop" aria-label="Stop">◾️</button>
+  <button class="btn" id="reconnect" aria-label="Reconnect">↻</button>
+  <button class="listen-style-btn" id="themeCycleBtn" type="button" aria-label="Change style" title="Change style">STYLE</button>
+</div>
 
   <div class="status" id="status">Tap ▶︎ to start</div>
   <div class="powered">powered by asuradio.jp</div>
@@ -330,6 +456,45 @@ location.replace("/full.html?back=" + back);
   });
 
   setStoppedUI();
+})();
+
+(function(){
+const THEMES = ["theme-default", "theme-arc"];  
+  const THEME_STORAGE_KEY = "arc-listen-theme";
+
+  function applyTheme(theme){
+    if(!THEMES.includes(theme)) return;
+    document.body.classList.remove(...THEMES);
+    document.body.classList.add(theme);
+    try{
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    }catch(_){}
+  }
+
+  function loadSavedTheme(){
+    try{
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if(saved && THEMES.includes(saved)){
+        applyTheme(saved);
+        return;
+      }
+    }catch(_){}
+    applyTheme("theme-default");
+  }
+
+  function cycleTheme(){
+    const current = THEMES.find(t => document.body.classList.contains(t)) || THEMES[0];
+    const index = THEMES.indexOf(current);
+    const next = THEMES[(index + 1) % THEMES.length];
+    applyTheme(next);
+  }
+
+  loadSavedTheme();
+
+  const btn = document.getElementById("themeCycleBtn");
+  if(btn){
+    btn.addEventListener("click", cycleTheme);
+  }
 })();
 </script>
 </body>
