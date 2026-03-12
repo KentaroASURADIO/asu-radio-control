@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld("asu", {
   getConfig: () => ipcRenderer.invoke("asu:get-config"),
   saveConfig: (cfg) => ipcRenderer.invoke("asu:save-config", cfg),
 
+getStationIdentity: () => ipcRenderer.invoke("asu:get-station-identity"),
+
   getButtInstallerUrl: () => ipcRenderer.invoke("asu:get-butt-installer-url"),
 
   getBillingInfo: () => ipcRenderer.invoke("asu:get-billing-info"),

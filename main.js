@@ -718,11 +718,13 @@ function copyDirRecursiveIfMissing(src, dst) {
     const d = path.join(dst, ent.name);
     if (ent.isDirectory()) {
       copyDirRecursiveIfMissing(s, d);
-    } else {
-      // 上書きコピー（テンプレをruntimeへ確実に反映）
-      fs.copyFileSync(s, d);
-    }
+   } else {
+  if (!fs.existsSync(d)) {
+    fs.mkdirSync(path.dirname(d), { recursive: true });
+    fs.copyFileSync(s, d);
   }
+}
+}
 }
 
 // backward-compat: old name used by copyBundledBinariesIfNeeded
@@ -763,7 +765,7 @@ function copyBundledBinariesIfNeeded(runtimeDir) {
   fs.mkdirSync(outSslDir, { recursive: true });
   fs.mkdirSync(outTunnelDir, { recursive: true });
 
-  copyDirRecursiveOverwrite(bundledNginxDir, outNginxDir);
+  copyDirRecursiveIfMissing(bundledNginxDir, outNginxDir);
   copyDirRecursiveOverwrite(bundledIceDir, outIceDir);
   copyDirRecursiveOverwrite(bundledSslDir, outSslDir);
 
@@ -1751,6 +1753,15 @@ appendBootLog("boot: config loaded");
 
   const runtimeDir = getRuntimeDir();
   appendBootLog("boot: before copyBundledBinariesIfNeeded");
+
+try {
+  const nginxBin = path.join(runtimeDir, "nginx", "nginx.exe");
+  const nginxPrefix = path.join(runtimeDir, "nginx");
+  if (fs.existsSync(nginxBin)) {
+    const { spawnSync } = require("child_process");
+    spawnSync(nginxBin, ["-p", nginxPrefix, "-s", "quit"], { stdio: "ignore" });
+  }
+} catch (_) {}
 
 copyBundledBinariesIfNeeded(runtimeDir);
 appendBootLog("boot: before renderConfigsIfNeeded");

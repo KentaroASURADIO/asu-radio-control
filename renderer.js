@@ -650,7 +650,7 @@ const baseUrl = String(
 
     if (!slug) slug = String(stationId);
 
-const shareUrl = `${BASE_PUBLIC}/u/${stationId}/listen`;
+const shareUrl = await getPublicListenUrl();
 
     const ok = await copyText(shareUrl);
     btnUrl.textContent = ok ? "URLコピーOK" : "コピー失敗";
@@ -846,7 +846,7 @@ if (btnSaveSetup && inputStationName) {
         return;
       }
       const stationId = getStationId();
-      const url = `${BASE_PUBLIC}/u/${stationId}/listen`;
+      const url = await getPublicListenUrl();
       const ok = await copyText(url);
       btnCopyPublicListen.textContent = ok ? "LINK COPIED" : "COPY FAILED";
       setTimeout(() => (btnCopyPublicListen.textContent = "COPY LINK"), 1200);
@@ -877,7 +877,8 @@ if (btnSaveSetup && inputStationName) {
       } catch (_) {}
 
       const stationId = getStationId();
-      const url = `${fixedBase}/u/${stationId}/listen`;
+const publicUrl = await getPublicListenUrl();
+const url = publicUrl.replace(/^https?:\/\/[^/]+/i, fixedBase);
       const ok = await copyText(url);
       btnCopyLanListen.textContent = ok ? "LOCAL LINK COPIED" : "COPY FAILED";
       setTimeout(() => (btnCopyLanListen.textContent = "COPY LOCAL LINK"), 1200);
@@ -894,7 +895,7 @@ if (btnSaveSetup && inputStationName) {
         return;
       }
       const stationId = getStationId();
-      const streamUrl = `${BASE_PUBLIC}/u/${stationId}/listen`;
+      const streamUrl = await getPublicListenUrl();
       const code = buildEmbedCode(streamUrl);
       const ok = await copyText(code);
       btnCopyPublicEmbed.textContent = ok ? "EMBED CODE COPIED" : "COPY FAILED";
@@ -1315,7 +1316,7 @@ async function getPublicListenUrl(){
   } catch (_) {}
 
   const stationId = getStationId();
-  return `${BASE_PUBLIC}/u/${stationId}/listen`;
+  return `https://${location.hostname}/listen`;
 }
 
 // クリップボードへコピー（Electron優先 + fallback）

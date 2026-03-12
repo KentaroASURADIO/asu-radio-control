@@ -1,3 +1,198 @@
+ARC 最上位原則（ARC Existence Rule）
+
+ARCは以下を絶対に満たさなければならない。
+
+1局 = 1配信 = 1URL
+
+つまり
+
+Station A → Aの放送 → AのURL
+Station B → Bの放送 → BのURL
+Station C → Cの放送 → CのURL
+
+この対応は 100%固定 でなければならない。
+
+ARCの絶対条件
+
+以下はARCの存在条件であり、破る設計は禁止。
+
+1 URL = 1 Station
+URL
+https://station.example.com
+
+は
+
+Station A
+
+に 永久固定。
+
+1 URL = 1 Stream
+https://station.example.com/listen
+
+は
+
+Station A の音声
+
+のみ。
+
+別局が流れる可能性 = ARC失敗
+
+もし
+
+A局URL → B局音声
+
+が起きる可能性があるなら
+
+ARCは成立しない
+ARC配信構造（必須）
+
+ARCの配信構造は以下。
+
+Station
+↓
+ARC Runtime
+↓
+Icecast
+↓
+Nginx
+↓
+Tunnel
+↓
+Public URL
+
+これらは Station単位で完全固定。
+
+ARC 必須分離
+
+ARCは以下を局単位で分離する。
+
+Runtime
+Stream
+Public URL
+Tunnel
+禁止事項
+
+以下は ARCでは禁止設計。
+
+Tunnel共有
+Station A
+Station B
+↓
+same tunnel
+
+理由
+
+Cloudflareは
+
+multiple connector → load balance
+
+するため。
+
+Pathベース局識別
+example.com/u/abc
+example.com/u/xyz
+
+これは
+
+誤配信リスク
+
+があるため禁止。
+
+ARCのURL設計
+
+ARCは
+
+Host単位
+
+で局を識別する。
+
+例
+
+stationA.arc-radio.live
+stationB.arc-radio.live
+stationC.arc-radio.live
+Embed Player
+
+Embed Playerは
+
+<iframe src="https://stationA.arc-radio.live/listen">
+
+固定。
+
+ARCの存在意義
+
+ARCは
+
+ラジオ局が
+IT無しで
+世界配信できる
+
+システム。
+
+そのため
+
+URL = 放送局
+
+でなければならない。
+
+ARC最終構造
+
+ARCの基本構造
+
+1 Station
+1 Runtime
+1 Stream
+1 Tunnel
+1 Hostname
+1 URL
+次チャット引継ぎ
+現在の復元ポイント
+e43b887
+stable: tunnel + nginx + icecast + butt working
+2026-03-12 11:55
+現在の状態
+
+ARCは現在
+
+single station runtime
+
+で動作。
+
+今回の問題
+Tunnel共有
+
+により
+
+局混線の可能性
+
+が発覚。
+
+現在の対処
+/u/*
+/s/*
+
+ルートを停止。
+
+次の設計課題
+
+ARC世界配布版では
+
+station isolation
+
+を実装する必要がある。
+
+最重要確認
+
+ARCの最上位原則
+
+1局
+1配信
+1URL
+
+これが守れないなら
+
+ARCは成立しない
+
 # ARC / asu-radio-control Handoff
 
 <!-- DESIGN_START -->
