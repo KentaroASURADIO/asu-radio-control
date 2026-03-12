@@ -768,8 +768,8 @@ function copyBundledBinariesIfNeeded(runtimeDir) {
   copyDirRecursiveOverwrite(bundledSslDir, outSslDir);
 
   if (fs.existsSync(bundledTunnelDir)) {
-    copyDirRecursiveOverwrite(bundledTunnelDir, outTunnelDir);
-  }
+  copyDirRecursiveIfMissing(bundledTunnelDir, outTunnelDir);
+}
 
   const srcWeb = resPath("templates", "icecast", "web");
   const srcAdmin = resPath("templates", "icecast", "admin");
@@ -1086,6 +1086,90 @@ function ensureDeviceInitialized(cfg){
   return false;
 }
 
+function generateStationIdentityId(){
+  const rnd = Math.random().toString(16).slice(2);
+  const t = Date.now().toString(16);
+  return "sta_" + rnd + t;
+}
+
+function ensureStationIdentityInitialized(cfg){
+  if (!cfg || typeof cfg !== "object") return false;
+  if (!cfg.station || typeof cfg.station !== "object") cfg.station = {};
+  if (!cfg.station.identity || typeof cfg.station.identity !== "object") {
+    cfg.station.identity = {};
+  }
+
+  let changed = false;
+
+  if (!cfg.station.identity.stationId) {
+    cfg.station.identity.stationId = generateStationIdentityId();
+    changed = true;
+  }
+  if (typeof cfg.station.identity.hostname !== "string") {
+    cfg.station.identity.hostname = "";
+    changed = true;
+  }
+  if (typeof cfg.station.identity.tunnelId !== "string") {
+    cfg.station.identity.tunnelId = "";
+    changed = true;
+  }
+
+  return changed;
+}
+
+function readTunnelIdFromRuntimeConfig(userDataDir){
+  try {
+    const p = path.join(userDataDir, "runtime", "tunnel", "config.yml");
+    if (!fs.existsSync(p)) return "";
+
+    const txt = fs.readFileSync(p, "utf-8");
+    const m = txt.match(/^\s*tunnel:\s*([^\r\n#]+)\s*$/m);
+    if (!m) return "";
+
+    return String(m[1] || "").trim();
+  } catch (_) {
+    return "";
+  }
+}
+
+function makeHostnameLabelFromStationName(name){
+  const s = String(name || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-+/g, "-");
+
+  return s || "station";
+}
+
+function buildArcHostnameFromStationName(name){
+  return `${makeHostnameLabelFromStationName(name)}.arc-radio.live`;
+}
+
+function syncTunnelHostnameToRuntimeConfig(userDataDir, hostname){
+  try {
+    const nextHost = String(hostname || "").trim();
+    if (!nextHost) return false;
+
+    const p = path.join(userDataDir, "runtime", "tunnel", "config.yml");
+    if (!fs.existsSync(p)) return false;
+
+    const before = fs.readFileSync(p, "utf-8");
+    const after = before.replace(
+      /^(\s*-\s*hostname:\s*)([^\r\n#]+)(\s*)$/m,
+      `$1${nextHost}$3`
+    );
+
+    if (after === before) return false;
+
+    fs.writeFileSync(p, after, "utf-8");
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 async function renderConfigsIfNeeded(runtimeDir, appConfig) {
 const iceConf = path.join(runtimeDir, "icecast", "icecast.xml");
   const ngxConf = path.join(runtimeDir, "nginx", "nginx.conf");
@@ -1278,6 +1362,27 @@ ipcMain.handle("asu:copy-text", async (_e, t) => {
     return { ok: true };
   } catch (e) {
     return { ok: false, error: String(e && e.message ? e.message : e) };
+  }
+});
+
+ipcMain.handle("asu:get-station-identity", async () => {
+  try {
+    const userDataDir = app.getPath("userData");
+    const cfgRes = loadConfig(userDataDir);
+    const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
+
+    ensureStationIdentityInitialized(cfg);
+
+    return {
+      ok: true,
+      identity: {
+        stationId: String(cfg?.station?.identity?.stationId || "").trim(),
+        hostname: String(cfg?.station?.identity?.hostname || "").trim(),
+        tunnelId: String(cfg?.station?.identity?.tunnelId || "").trim()
+      }
+    };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
   }
 });
 
@@ -1626,8 +1731,17 @@ const appConfig = cfgRes.config;
 ensureTrialInitialized(appConfig);
 ensureAnalyticsInitialized(appConfig);
 
+const stationIdentityChanged = ensureStationIdentityInitialized(appConfig);
+const runtimeTunnelId = readTunnelIdFromRuntimeConfig(userDataDir);
+if (runtimeTunnelId && appConfig?.station?.identity?.tunnelId !== runtimeTunnelId) {
+  appConfig.station.identity.tunnelId = runtimeTunnelId;
+}
 const deviceChanged = ensureDeviceInitialized(appConfig);
-if (deviceChanged) {
+if (
+  stationIdentityChanged ||
+  deviceChanged ||
+  (runtimeTunnelId && appConfig?.station?.identity?.tunnelId === runtimeTunnelId)
+) {
   try { saveConfig(userDataDir, appConfig); } catch (_) {}
 }
 
@@ -1638,10 +1752,10 @@ appendBootLog("boot: config loaded");
   const runtimeDir = getRuntimeDir();
   appendBootLog("boot: before copyBundledBinariesIfNeeded");
 
-
 copyBundledBinariesIfNeeded(runtimeDir);
-  appendBootLog("boot: before renderConfigsIfNeeded");
+appendBootLog("boot: before renderConfigsIfNeeded");
 const { iceConf, ngxConf } = await renderConfigsIfNeeded(runtimeDir, appConfig);
+syncTunnelHostnameToRuntimeConfig(userDataDir, appConfig?.station?.identity?.hostname);
 appendBootLog("boot: renderConfigsIfNeeded done");
 appendBootLog("boot: STEP A");
 
@@ -2145,11 +2259,22 @@ ipcMain.handle("asu:save-config", async (_ev, nextCfg) => {
     }
 
     if (!merged.public) merged.public = { stationName: "", slug: "", baseUrl: "" };
-    if (typeof merged.public.stationName !== "string") merged.public.stationName = "";
-    if (typeof merged.public.slug !== "string") merged.public.slug = "";
-    if (typeof merged.public.baseUrl !== "string") merged.public.baseUrl = "";
+if (typeof merged.public.stationName !== "string") merged.public.stationName = "";
+if (typeof merged.public.slug !== "string") merged.public.slug = "";
+if (typeof merged.public.baseUrl !== "string") merged.public.baseUrl = "";
 
-    saveConfig(userDataDir, merged);
+ensureStationIdentityInitialized(merged);
+
+const hostnameSource =
+  String(merged.public.stationName || merged.station?.name || "").trim();
+
+if (hostnameSource) {
+  merged.station.identity.hostname = buildArcHostnameFromStationName(hostnameSource);
+  syncTunnelHostnameToRuntimeConfig(userDataDir, merged.station.identity.hostname);
+}
+
+saveConfig(userDataDir, merged);
+
     savePublicConfig(userDataDir, merged);
 
     CURRENT_CONFIG = merged;

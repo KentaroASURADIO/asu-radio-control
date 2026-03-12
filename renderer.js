@@ -25,12 +25,11 @@ function setBadge(id, kind, text){
 function okOf(x){ return !!(x && x.ok); }
 const BASE_PUBLIC = "https://asuradiocontrol.live";
 
-function updatePublicLinkPreview(){
+async function updatePublicLinkPreview(){
   const box = document.getElementById("publicLinkPreview");
   if (!box) return;
 
-  const stationId = getStationId();
-  const url = `${BASE_PUBLIC}/u/${stationId}/listen`;
+const url = await getPublicListenUrl();
 
   if ("value" in box) box.value = url;
   else box.textContent = url;
@@ -1302,6 +1301,21 @@ function getStationId(){
     localStorage.setItem("asu.stationId", id);
   }
   return id;
+}
+
+async function getPublicListenUrl(){
+  try {
+    if (window.asu && typeof window.asu.getStationIdentity === "function") {
+      const r = await window.asu.getStationIdentity();
+      const hostname = String(r?.identity?.hostname || "").trim();
+      if (r?.ok && hostname) {
+        return `https://${hostname}/listen`;
+      }
+    }
+  } catch (_) {}
+
+  const stationId = getStationId();
+  return `${BASE_PUBLIC}/u/${stationId}/listen`;
 }
 
 // クリップボードへコピー（Electron優先 + fallback）

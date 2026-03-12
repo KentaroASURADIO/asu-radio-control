@@ -56,10 +56,28 @@ function readStateSafe() {
   }
 }
 
+function readPublicUrlFromRuntimeConfig() {
+  try {
+    const p = configPath();
+    if (!fs.existsSync(p)) return "https://asuradiocontrol.live";
+
+    const txt = fs.readFileSync(p, "utf-8");
+    const m = txt.match(/^\s*-\s*hostname:\s*([^\r\n#]+)\s*$/m);
+    const hostname = String((m && m[1]) || "").trim();
+    console.log("[tunnel_manager] hostname match =", m && m[1], "raw =", JSON.stringify(txt));
+
+    if (!hostname) return "https://asuradiocontrol.live";
+    return `https://${hostname}`;
+  } catch (_) {
+    return "https://asuradiocontrol.live";
+  }
+}
+
 function start() {
   if (proc) return { ok: true, already: true };
 
-  const PUBLIC = "https://asuradiocontrol.live";
+const PUBLIC = readPublicUrlFromRuntimeConfig();
+console.log("[tunnel_manager] PUBLIC =", PUBLIC, "config =", configPath());
   ensureDir();
   writeState({ status: "starting", publicUrl: PUBLIC });
 
