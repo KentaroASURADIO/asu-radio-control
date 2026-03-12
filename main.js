@@ -751,18 +751,25 @@ function copyBundledBinariesIfNeeded(runtimeDir) {
   const bundledNginxDir = resPath("bundled", "nginx");
   const bundledIceDir = resPath("bundled", "icecast");
   const bundledSslDir = resPath("bundled", "ssl");
+  const bundledTunnelDir = resPath("bundled", "tunnel");
 
   const outNginxDir = path.join(runtimeDir, "nginx");
   const outIceDir = path.join(runtimeDir, "icecast");
   const outSslDir = path.join(runtimeDir, "ssl");
+  const outTunnelDir = path.join(runtimeDir, "tunnel");
 
   fs.mkdirSync(outNginxDir, { recursive: true });
   fs.mkdirSync(outIceDir, { recursive: true });
   fs.mkdirSync(outSslDir, { recursive: true });
+  fs.mkdirSync(outTunnelDir, { recursive: true });
 
   copyDirRecursiveOverwrite(bundledNginxDir, outNginxDir);
   copyDirRecursiveOverwrite(bundledIceDir, outIceDir);
   copyDirRecursiveOverwrite(bundledSslDir, outSslDir);
+
+  if (fs.existsSync(bundledTunnelDir)) {
+    copyDirRecursiveOverwrite(bundledTunnelDir, outTunnelDir);
+  }
 
   const srcWeb = resPath("templates", "icecast", "web");
   const srcAdmin = resPath("templates", "icecast", "admin");
@@ -774,6 +781,14 @@ function copyBundledBinariesIfNeeded(runtimeDir) {
 
   copyDirRecursiveOverwrite(srcWeb, dstWeb);
   copyDirRecursiveOverwrite(srcAdmin, dstAdmin);
+
+  fs.mkdirSync(path.join(runtimeDir, "nginx", "logs"), { recursive: true });
+  fs.mkdirSync(path.join(runtimeDir, "nginx", "temp"), { recursive: true });
+  fs.mkdirSync(path.join(runtimeDir, "nginx", "temp", "client_body_temp"), { recursive: true });
+  fs.mkdirSync(path.join(runtimeDir, "nginx", "temp", "proxy_temp"), { recursive: true });
+  fs.mkdirSync(path.join(runtimeDir, "nginx", "temp", "fastcgi_temp"), { recursive: true });
+  fs.mkdirSync(path.join(runtimeDir, "nginx", "temp", "uwsgi_temp"), { recursive: true });
+  fs.mkdirSync(path.join(runtimeDir, "nginx", "temp", "scgi_temp"), { recursive: true });
 }
 
 function isoNow() { return new Date().toISOString(); }
@@ -2072,8 +2087,7 @@ ipcMain.handle("asu:get-config", async () => {
 });
 
 ipcMain.handle("asu:get-butt-info", async () => {
-  const userDataDir = app.getPath("userData"); // 笘・ｿｽ蜉・医％繧後□縺代〒逶ｴ繧具ｼ・
-
+  const userDataDir = app.getPath("userData");
   const cfgRes = loadConfig(userDataDir);
   const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
 
@@ -2082,7 +2096,20 @@ ipcMain.handle("asu:get-butt-info", async () => {
   const mount = String(cfg?.stream?.mount ?? "/asuradio");
   const user = "source";
 
-  const pass = await getOrCreateSecret("icecast_source_password"); // 笘・％縺薙′驥崎ｦ・
+  const iceConf = path.join(userDataDir, "runtime", "icecast", "icecast.xml");
+
+  let pass = "";
+  try {
+    const xml = fs.readFileSync(iceConf, "utf8");
+    const m =
+      xml.match(/<source-password>([^<]+)<\/source-password>/i) ||
+      xml.match(/<mount[^>]*>[\s\S]*?<password>([^<]+)<\/password>/i);
+    if (m && m[1]) pass = String(m[1]).trim();
+  } catch (_) {}
+
+  if (!pass) {
+    pass = await getOrCreateSecret("icecast_source_password");
+  }
 
   return { host, port, mount, user, pass };
 });
