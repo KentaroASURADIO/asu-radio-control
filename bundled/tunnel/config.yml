@@ -1,0 +1,7 @@
+tunnel: 7d134229-b594-4206-a480-2cd525fe0ce7
+token: "eyJhIjoiODg4ODUxZDI0MGI4YjdjNjQ3ZDkzNWVmMGRjN2Y0YTEiLCJzIjoiUWQxdVNwS1RrUG9iNzBUcHVDaERDemVzNy9oUG9XdkFmWmx4MXlmY0FxWT0iLCJ0IjoiN2QxMzQyMjktYjU5NC00MjA2LWE0ODAtMmNkNTI1ZmUwY2U3In0="
+
+ingress:
+  - hostname: asuradiocontrol.live
+    service: http://127.0.0.1:8080
+  - service: http_status:404
