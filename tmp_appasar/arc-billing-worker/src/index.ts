@@ -1,0 +1,156 @@
+import Stripe from "stripe";
+
+export interface Env {
+  STRIPE_SECRET_KEY: string;
+  STRIPE_WEBHOOK_SECRET: string;
+
+  STRIPE_PRICE_ID_PHASE1_JPY: string;
+  STRIPE_SUCCESS_URL: string;
+  STRIPE_CANCEL_URL: string;
+
+  BILLING_KV: KVNamespace;
+}
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "access-control-allow-origin": "*",
+      "access-control-allow-headers": "*",
+      "access-control-allow-methods": "GET,POST,OPTIONS",
+    },
+  });
+}
+
+function text(s: string, status = 200): Response {
+  return new Response(s, {
+    status,
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      "access-control-allow-origin": "*",
+      "access-control-allow-headers": "*",
+      "access-control-allow-methods": "GET,POST,OPTIONS",
+    },
+  });
+}
+
+async function markActive(env: Env, stationId: string, eventId?: string) {
+  const key = `station:${stationId}`;
+  const payload = {
+    status: "active",
+    updatedAt: new Date().toISOString(),
+    lastEventId: eventId || null,
+  };
+  await env.BILLING_KV.put(key, JSON.stringify(payload));
+  return payload;
+}
+
+async function handleCheckout(req: Request, env: Env): Promise<Response> {
+  if (req.method === "OPTIONS") return text("ok");
+  if (req.method !== "POST") return text("Method Not Allowed", 405);
+
+  const body = await req.json().catch(() => null) as any;
+  const stationId = body?.stationId;
+  if (!stationId || typeof stationId !== "string") {
+    return json({ ok: false, error: "stationId required" }, 400);
+  }
+
+const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
+  apiVersion: "2026-02-25.clover",
+});
+
+  // ✅ A) Checkout作成時に metadata.stationId を必ず付ける（Webhookで拾う）
+  const session = await stripe.checkout.sessions.create({
+    mode: "subscription",
+    line_items: [{ price: env.STRIPE_PRICE_ID_PHASE1_JPY, quantity: 1 }],
+    success_url: env.STRIPE_SUCCESS_URL,
+    cancel_url: env.STRIPE_CANCEL_URL,
+    metadata: { stationId },
+  });
+
+  return json({ ok: true, checkoutUrl: session.url, id: session.id });
+}
+
+async function handleStatus(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const stationId = url.searchParams.get("stationId");
+  if (!stationId) return json({ ok: false, error: "stationId required" }, 400);
+
+  const key = `station:${stationId}`;
+  const raw = await env.BILLING_KV.get(key);
+
+  if (!raw) {
+    // 未登録＝trial扱い（最短）
+    return json({ ok: true, stationId, status: "trial" }, 200);
+  }
+
+  let data: any = null;
+  try { data = JSON.parse(raw); } catch (_) {}
+  return json({
+    ok: true,
+    stationId,
+    status: data?.status || "trial",
+    updatedAt: data?.updatedAt || null,
+  }, 200);
+}
+
+async function handleWebhook(req: Request, env: Env): Promise<Response> {
+  if (req.method === "OPTIONS") return text("ok");
+  if (req.method !== "POST") return text("Method Not Allowed", 405);
+
+  const sig = req.headers.get("stripe-signature");
+  if (!sig) return text("Missing stripe-signature", 400);
+
+  // ✅ 署名検証に raw body が必要
+  const bodyText = await req.text();
+
+const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
+  apiVersion: "2026-02-25.clover",
+});
+
+ let event: Stripe.Event;
+try {
+  event = await stripe.webhooks.constructEventAsync(
+    bodyText,
+    sig,
+    env.STRIPE_WEBHOOK_SECRET
+  );
+} catch (e: any) {
+  return text(`Webhook signature verification failed: ${e?.message || e}`, 400);
+}
+
+  // ✅ 最短の再送耐性：event.id をKVで1回処理にする
+  const eventKey = `event:${event.id}`;
+  const already = await env.BILLING_KV.get(eventKey);
+  if (already) return text("OK (duplicate)", 200);
+  await env.BILLING_KV.put(eventKey, "1", { expirationTtl: 60 * 60 * 24 * 30 });
+
+  if (event.type === "checkout.session.completed") {
+    const session = event.data.object as Stripe.Checkout.Session;
+    const stationId = session?.metadata?.stationId;
+
+    if (!stationId) return text("Missing stationId in metadata", 400);
+
+    await markActive(env, stationId, event.id);
+    return text("OK", 200);
+  }
+
+  // 今回は最短：他イベントは無視
+  return text("OK (ignored)", 200);
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+
+    if (req.method === "OPTIONS") return text("ok");
+
+    if (url.pathname === "/healthz") return text("OK");
+    if (url.pathname === "/api/checkout") return handleCheckout(req, env);
+    if (url.pathname === "/api/status") return handleStatus(req, env);
+    if (url.pathname === "/api/webhook") return handleWebhook(req, env);
+
+    return text("Not Found", 404);
+  },
+};

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ja">
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>ARC UI v2</title>
+
+<link rel="stylesheet" href="./styles.arcv2.css">
+
+</head>
+<body>
+
+<div class="arc-shell">
+
+<div class="arc-frame">
+
+<header class="arc-header">
+
+<div class="arc-header-left">
+
+<div class="arc-logo">
+
+<img src="../assets/ARCgreen2.png" class="arc-logo-img" alt="ARC logo">
+
+</div>
+
+</div>
+
+
+<div class="arc-header-center">
+
+<h1 class="arc-station-name" id="arcPublicStationName">
+&lt; PUBLIC STATION NAME &gt;
+</h1>
+
+</div>
+
+
+<div class="arc-header-right">
+
+<button class="arc-setup-button">
+SETUP YOUR ARC
+</button>
+
+</div>
+
+</header>
+<div class="arc-layout">
+
+  <aside class="arc-left-hud" aria-label="ARC left hud">
+
+    <section class="arc-hud-card arc-hud-card--time">
+      <div class="arc-hud-label">LOCAL TIME</div>
+<div class="arc-hud-value arc-hud-value--time" id="arcLocalTime">
+--:--:--
+</div>
+    </section>
+
+    <section class="arc-hud-card arc-hud-card--listeners">
+      <div class="arc-hud-label">LIVE LISTENERS</div>
+      <div class="arc-hud-value arc-hud-value--number">000</div>
+    </section>
+
+<section class="arc-hud-card arc-hud-card--listens">
+
+  <div class="arc-hud-label">TOTAL LISTENS</div>
+
+  <div class="arc-hud-value arc-hud-value--number">000</div>
+
+  <div class="arc-hud-update">
+
+    <span class="arc-hud-update-label">LAST UPDATE</span>
+
+    <span class="arc-hud-update-time">YYYY-MM-DD / --:--</span>
+
+  </div>
+
+</section>    
+
+    <div class="arc-hud-actions">
+      <button type="button" class="arc-hud-button arc-hud-button--send">TRANSFER STATION</button>
+      <button type="button" class="arc-hud-button arc-hud-button--receive">RESTORE STATION</button>
+    </div>
+
+  </aside>
+
+<main class="arc-main-stage" aria-label="ARC main stage">
+
+<section class="arc-status-panel" aria-label="Broadcast status">
+
+  <div class="arc-status-bar arc-status-bar--off">
+    OFF AIR
+  </div>
+
+</section>
+
+<section class="arc-link-panel" aria-label="Station links">
+
+  <div class="arc-link-grid">
+
+    <div class="arc-link-box arc-link-grid__url">
+      <div class="arc-link-box__label">YOUR STATION LINK</div>
+      <div class="arc-link-box__value">https://your-station-link</div>
+    </div>
+
+    <div class="arc-qr-box arc-link-grid__qr">QR</div>
+
+    <div class="arc-link-panel__bottom arc-link-grid__buttons">
+      <button type="button" class="arc-link-button">COPY LINK</button>
+      <button type="button" class="arc-link-button">COPY LOCAL LINK</button>
+      <button type="button" class="arc-link-button">COPY EMBED CODE</button>
+    </div>
+
+<div class="arc-runtime-box" id="arcRuntimeBox">ACCESS FLOW</div>
+
+  </div>
+
+</section>
+
+<div class="arc-main-stage__placeholder"></div>
+
+</main>
+
+</div>
+
+<footer class="arc-footer" aria-label="ARC footer">
+
+  <div class="arc-footer-left">
+    <button class="arc-footer-backup">
+      BACKUP STATION
+    </button>
+  </div>
+
+  <div class="arc-footer-center">
+    Powered by ASURADIO.jp
+  </div>
+
+  <div class="arc-footer-right">
+    <span class="arc-footer-plan">
+      PLAN — / month
+    </span>
+  </div>
+
+</footer>
+
+</div>
+
+</div>
+
+</body>
+</html>
+

@@ -1,0 +1,14 @@
+{
+  "name": "asu-radio-control",
+  "version": "1.0.0",
+  "description": "",
+  "main": "main.js",
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "axios": "^1.13.2",
+    "keytar": "^7.9.0",
+    "mustache": "^4.2.0"
+  }
+}

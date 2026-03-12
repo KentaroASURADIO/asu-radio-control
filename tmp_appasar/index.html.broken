@@ -1,0 +1,364 @@
+﻿<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>asu-radio-control</title>
+  <style>
+
+    :root{
+      --bg:#0b1020; --panel:#121a33; --text:#e9ecff; --muted:#aab2d6;
+      --ok:#25c26e; --ng:#ff4d6d; --warn:#ffd166;
+      --btn:#1c2a55; --btn2:#24356d;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: radial-gradient(1200px 700px at 20% 10%, #1a2a5a 0%, var(--bg) 60%);
+      color:var(--text);
+    }
+    .wrap{max-width:980px;margin:0 auto;padding:20px}
+    .top{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+    h1{font-size:20px;margin:0}
+    .muted{color:var(--muted);font-size:12px}
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+      margin-bottom:12px;
+    }
+    .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .title{font-weight:800;font-size:14px}
+    .big{
+      font-size:18px;
+      font-weight:900;
+      letter-spacing:.2px;
+    }
+    .badge{
+      display:inline-flex;align-items:center;justify-content:center;
+      padding:6px 12px;border-radius:999px;font-weight:900;font-size:12px;
+      border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.06);
+      min-width:110px;
+    }
+    .badge.ok{color:#062713;background:rgba(37,194,110,.92);border-color:rgba(37,194,110,.92)}
+    .badge.ng{color:#2a060c;background:rgba(255,77,109,.92);border-color:rgba(255,77,109,.92)}
+    .badge.warn{color:#2a2006;background:rgba(255,209,102,.92);border-color:rgba(255,209,102,.92)}
+    .info{margin-top:10px;color:var(--muted);font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+    .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+    button{
+      cursor:pointer;border:1px solid rgba(255,255,255,0.12);
+      color:var(--text);background:var(--btn);
+      padding:10px 12px;border-radius:12px;font-weight:800;font-size:13px;
+    }
+    button:hover{background:var(--btn2)}
+    button.danger{background:rgba(255,77,109,0.2);border-color:rgba(255,77,109,0.35)}
+    button.danger:hover{background:rgba(255,77,109,0.28)}
+    .grid{display:grid;grid-template-columns:1fr;gap:12px}
+    @media (min-width:820px){.grid{grid-template-columns:1fr 1fr}}
+    code{color:#d9e1ff}
+    details{margin-top:10px}
+    summary{cursor:pointer;color:var(--muted);font-weight:800}
+    .kv{display:grid;grid-template-columns:120px 1fr;gap:8px;margin-top:10px;font-size:12px;color:var(--muted)}
+    .kv div:nth-child(odd){color:#c9d1ff}
+
+/* 笘・BUTT card (yellow accent) */
+.buttCard.is-yellow{
+  border: 1px solid rgba(255, 215, 80, 0.42);
+  box-shadow: 0 0 0 1px rgba(255, 215, 80, 0.10) inset;
+}
+.buttCard.is-yellow .title{
+  color: rgba(255, 230, 140, 0.98);
+}
+.buttCard.is-yellow button{
+  border-color: rgba(255, 215, 80, 0.28);
+} 
+/* gentle yellow pulse (onboarding) */
+
+/* STRONG onboarding highlight */
+.arc-blink-yellow{
+  animation: arcBlinkYellowStrong 0.9s ease-in-out infinite;
+  border-radius: 14px;
+}
+
+@keyframes arcBlinkYellowStrong{
+  0% {
+    background-color: rgba(255, 210, 0, 0.05);
+    box-shadow: 0 0 0 0 rgba(255, 200, 0, 0.0);
+  }
+  50% {
+    background-color: rgba(255, 210, 0, 0.35);
+    box-shadow: 0 0 0 6px rgba(255, 200, 0, 0.65);
+  }
+  100% {
+    background-color: rgba(255, 210, 0, 0.05);
+    box-shadow: 0 0 0 0 rgba(255, 200, 0, 0.0);
+  }
+}
+
+  .setupBlink {
+    position: relative;
+    border: 1px solid rgba(255, 215, 80, .35);
+  }
+
+  .setupBlink.is-blinking {
+    animation: setupPulse 1.2s ease-in-out infinite;
+  }
+
+  @keyframes setupPulse {
+    0%, 100% { box-shadow: 0 0 0 rgba(255,215,80,0.0); }
+    50%      { box-shadow: 0 0 18px rgba(255,215,80,0.35); }
+  }
+
+  .setupBlink.is-blinking input {
+    background: rgba(0,0,0,0.25);
+  }
+.dev-only{display:none!important;}
+ </style>
+</head>
+<body>
+
+
+
+  
+  <div id="headerRow">
+<!-- Listener mini -->
+  <div id="listenerMini" style="margin:10px 16px 0; padding:10px 12px; border-radius:14px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.06); display:inline-block;">
+    <div style="opacity:.75; font-size:12px; letter-spacing:2px; font-weight:800;">LISTENER</div>
+    <div id="listenerNumber" style="font-size:34px; line-height:1; font-weight:900;">0</div>
+  </div>
+<!-- ===== Broadcast Banner ===== -->
+  <div id="topBar" class="topbar warn">
+    <div class="topbarTitle">asu-radio-control</div>
+      </div>
+
+    <!-- 繝医・繧ｿ繝ｫ繧｢繧ｯ繧ｻ繧ｹ・域律谺｡遒ｺ螳夲ｼ・-->
+    <div class="card">
+      <div class="row">
+        <div class="title">繝医・繧ｿ繝ｫ繧｢繧ｯ繧ｻ繧ｹ</div>
+        <span id="totalAccessDate" class="badge">譖ｴ譁ｰ: -</span>
+      </div>
+      <div id="totalAccessDaily" style="font-size:34px; line-height:1; font-weight:900;">0</div>
+      <div class="info">/asuradio 縺ｮ謌仙粥繧｢繧ｯ繧ｻ繧ｹ・・00/206・峨ｒ譌･谺｡縺ｧ遨阪∩荳翫￡</div>
+    </div>
+
+<div class="wrap">
+    <div class="top">
+      <div>
+        <h1>asu-radio-control</h1>
+        <div class="muted">譛邨よ峩譁ｰ: <span id="lastUpdate">-</span></div>
+      </div>
+      <div class="btns" style="margin:0">
+        <button id="btnRefresh">譖ｴ譁ｰ</button>
+<button id="btnQuit" class="danger">終了</button>
+      </div>
+    </div>
+
+<!-- ===================== -->
+<!-- BUTT top (always here) -->
+<!-- ===================== -->
+<div id="buttTopArea" style="max-width:980px;margin:0 auto 12px auto;">
+<div style="display:flex; gap:10px; align-items:center; margin-bottom:10px;">
+  <button id="btnShowButtCard">BUTT險ｭ螳壹ｒ陦ｨ遉ｺ</button>
+</div>  
+
+<div class="card buttCard is-yellow" id="cardButt">
+  <div class="row" style="justify-content: space-between; align-items:center;">
+    <div class="title">BUTT Connection Guide (Send)</div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <button id="btnButtDownload" class="btnSmall">Download BUTT</button>
+      <button id="btnCloseButtCard" class="btnSmall">CLOSE</button>
+    </div>
+  </div>
+
+  
+
+
+
+
+
+<div class="info" style="margin-top:8px;">
+    Follow these steps in BUTT (Icecast / SSL OFF):
+  </div>
+
+  <!-- 繝輔Ο繝ｼ繧ｬ繧､繝会ｼ医き繝ｼ繝画ｨｪ蟷・↓蜷医ｏ縺帙ｋ・・-->
+<div id="buttFlowGuide" class="info butt-flow-guide" style="margin-top:8px;">  
+    <b>SETTINGS</b> 竊・<b>SERVER SETTINGS</b> 竊・(top) <b>ADD</b> 竊・<b>NAME</b> 竊・<b>Icecast</b> 竊・copy the blinking fields below
+  </div>
+
+  <!-- BUTT-like layout (3 rows) -->
+  <div class="grid" style="margin-top:14px;">
+    <!-- Row1 Left: Address -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Address</div>
+        <button id="btnCopyButtHost" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttHost" class="info">-</div>
+    </div>
+
+    <!-- Row1 Right: Port -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Port</div>
+        <button id="btnCopyButtPort" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttPort" class="info">-</div>
+    </div>
+
+    <!-- Row2 Left: Password -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Password</div>
+        <button id="btnCopyButtPass" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttPass" class="info">窶｢窶｢窶｢窶｢窶｢窶｢窶｢窶｢</div>
+    </div>
+
+    <!-- Row2 Right: SHOW/HIDE -->
+    <div class="card" id="btnToggleButtPass" style="padding:12px; cursor:pointer; user-select:none;">
+      <div class="row" style="justify-content:center; align-items:center;">
+        <div id="buttPassToggleLabel" class="title" style="text-align:center;">SHOW</div>
+      </div>
+      <div class="info" style="text-align:center; margin-top:6px;">Click to show/hide</div>
+    </div>
+
+    <!-- Row3 Left: mount -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Icecast mountpoint</div>
+        <button id="btnCopyButtMount" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttMount" class="info">-</div>
+    </div>
+
+    <!-- Row3 Right: user -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Icecast user</div>
+        <button id="btnCopyButtUser" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttUser" class="info">-</div>
+    </div>
+  </div>
+
+  <details open style="margin-top:12px;">
+    <summary>Quick steps (only this section is enough)</summary>
+    <div class="info" style="margin-top:8px; line-height:1.9;">
+      1) BUTT 竊・Settings 竊・Server 竊・Type: <b>Icecast</b><br/>
+      2) Copy Address / Port / Mount / User / Password from ARC<br/>
+      3) SSL/TLS: <b>OFF</b><br/>
+      4) Save 竊・Connect
+    </div>
+  </details>
+</div>
+
+</div> <!-- /buttTopArea -->
+
+    <!-- 謾ｾ騾∽ｸｭ/蛛懈ｭ｢荳ｭ・亥､ｧ陦ｨ遉ｺ・・-->
+    <div class="card" id="onAirBanner">
+      <div class="row">
+        <div>
+          <div class="title">謾ｾ騾∫憾諷・/div>
+          <div id="onAirText" class="big" style="font-size:28px;letter-spacing:.6px">遒ｺ隱堺ｸｭ窶ｦ</div>
+          <div id="onAirHint" class="info" style="margin-top:6px">-</div>
+        </div>
+        <span id="onAirBadge" class="badge warn" style="min-width:140px;font-size:14px;padding:10px 14px">遒ｺ隱堺ｸｭ</span>
+      </div>
+    </div>
+
+    <!-- 蜈ｨ菴薙せ繝・・繧ｿ繧ｹ -->
+    <div class="card dev-only">
+      <div class="row">
+        <div>
+          <div class="title">縺・∪縺ｮ迥ｶ諷・/div>
+          <div id="overallText" class="big">-</div>
+        </div>
+        <span id="overallBadge" class="badge warn">遒ｺ隱堺ｸｭ</span>
+      </div>
+      <div id="overallHint" class="info">-</div>
+    </div>
+
+    <!-- 蜈ｬ髢玖ｨｭ螳夲ｼ亥・蝗槭そ繝・ヨ繧｢繝・・・・-->
+
+<!-- 蜈ｬ髢玖ｨｭ螳夲ｼ亥・蝗槭そ繝・ヨ繧｢繝・・・・-->
+<div class="card">
+  <div class="title">蜈ｬ髢玖ｨｭ螳夲ｼ亥・蝗槭そ繝・ヨ繧｢繝・・・・/div>
+
+  <!-- 笘・％縺難ｼ夂せ貊・＆縺帙ｋ蜈･蜉帙き繝ｼ繝・-->
+  <div id="publicSetupInputs" class="card setupBlink" style="margin-top:10px;">
+    <div class="row">
+      <div style="min-width:110px">螻蜷・/div>
+      <input id="stationName" type="text" placeholder="萓具ｼ壹≠縺吶Λ繧ｸ" style="flex:1" />
+    </div>
+
+    <div class="row">
+      <div style="min-width:110px">蜈ｬ髢虐lug</div>
+      <input id="publicSlug" type="text" placeholder="萓具ｼ嘖hinjo-asuradio" style="flex:1" />
+    </div>
+
+    <div class="row">
+      <div style="min-width:110px">蜈ｬ髢偽RL</div>
+      <input id="publicBaseUrl" type="text" placeholder="萓具ｼ喇ttps://asuradiocontrol.live" style="flex:1" />
+    </div>
+  </div>
+
+  <div class="info">
+    蜈ｬ髢偽RL縺ｯ <code>/s/&lt;slug&gt;/listen</code> 縺ｫ縺ｪ繧翫∪縺呻ｼ郁恭蟆乗枚蟄励・謨ｰ蟄励・繝上う繝輔Φ謗ｨ螂ｨ・・
+  </div>
+
+  <div class="btns">
+    <button id="btnSaveSetup">險ｭ螳壹ｒ菫晏ｭ・/button>
+    <button id="btnCopyPublicListen">蜈ｬ髢偽RL繧偵さ繝斐・</button>
+    <button id="btnCopyLanListen">LAN蜀・RL繧偵さ繝斐・</button>
+    <button id="btnCopyPublicEmbed">蜈ｬ髢偽RL蝓九ａ霎ｼ縺ｿ繧ｳ繝ｼ繝峨ｒ繧ｳ繝斐・</button>
+  </div>
+</div>
+
+  <!-- 謗･邯壹メ繧ｧ繝・け窶ｦ・井ｻ･荳九◎縺ｮ縺ｾ縺ｾ・・-->
+    <div class="card">
+      <div class="title">謗･邯壹メ繧ｧ繝・け・医←縺薙〒豁｢縺ｾ縺｣縺ｦ繧九°荳逶ｮ縺ｧ蛻・°繧具ｼ・/div>
+      <div class="info">邱・OK / 鮟・謗･邯壹↑縺暦ｼ域叛騾√＠縺ｦ縺ｪ縺・□縺托ｼ・/ 襍､=繧ｨ繝ｩ繝ｼ</div>
+
+      <div id="flow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;font-weight:900">
+        <div class="node" id="nButt">BUTT・磯∽ｿ｡・・/div>
+        <div class="arrow">竊・/div>
+        <div class="node" id="nIce">Icecast・亥女菫｡・・/div>
+        <div class="arrow">竊・/div>
+        <div class="node" id="nHttp">蜈･蜿｣HTTP</div>
+        <div class="arrow">竊・/div>
+        <div class="node" id="nHttps">蜈･蜿｣HTTPS</div>
+        <div class="arrow">竊・/div>
+        <div class="node" id="nListener">繝ｪ繧ｹ繝翫・</div>
+      </div>
+
+      <details style="margin-top:10px">
+        <summary style="cursor:pointer;color:var(--muted);font-weight:900">蛻､螳壹Ν繝ｼ繝ｫ・育｢ｺ隱咲畑・・/summary>
+        <div class="info">
+繝ｻBUTT・磯∽ｿ｡・会ｼ唔cecast 縺ｮ status 縺ｫ source 縺悟・縺溘ｉ邱托ｼ域叛騾∽ｸｭ・峨ら┌縺代ｌ縺ｰ鮟・ｼ域悴騾∽ｿ｡・峨・
+繝ｻIcecast・嘖tatus-json 縺悟叙繧後ｌ縺ｰ邱代ょ叙繧後↑縺代ｌ縺ｰ襍､縲・
+繝ｻ蜈･蜿｣HTTP/HTTPS・壹◎繧後◇繧後・ status-json 縺悟叙繧後ｌ縺ｰ邱代ょ叙繧後↑縺代ｌ縺ｰ襍､縲・
+繝ｻ繝ｪ繧ｹ繝翫・・壼・蜿｣縺後←縺｡繧峨°逕溘″縺ｦ縺・ｌ縺ｰ邱代・
+        </div>
+      </details>
+
+      <style>
+        .node{
+          padding:10px 14px;border-radius:12px;
+          background:rgba(255,255,255,0.06);
+          border:1px solid rgba(255,255,255,0.14);
+          font-size:13px;
+        }
+        .node.ok{background:rgba(37,194,110,.92);border-color:rgba(37,194,110,.92);color:#062713}
+        .node.warn{background:rgba(255,209,102,.92);border-color:rgba(255,209,102,.92);color:#2a2006}
+        .node.ng{background:rgba(255,77,109,.92);border-color:rgba(255,77,109,.92);color:#2a060c}
+        .arrow{opacity:.7}
+      </style>
+    </div>
+
+
+  <script src="./renderer.js"></script>
+</body>
+</html>

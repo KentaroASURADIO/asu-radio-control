@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>asu-radio-control</title>
+  <style>
+
+    :root{
+      --bg:#0b1020; --panel:#121a33; --text:#e9ecff; --muted:#aab2d6;
+      --ok:#25c26e; --ng:#ff4d6d; --warn:#ffd166;
+      --btn:#1c2a55; --btn2:#24356d;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: radial-gradient(1200px 700px at 20% 10%, #1a2a5a 0%, var(--bg) 60%);
+      color:var(--text);
+    }
+    .wrap{max-width:980px;margin:0 auto;padding:20px}
+    .top{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+    h1{font-size:20px;margin:0}
+    .muted{color:var(--muted);font-size:12px}
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+      margin-bottom:12px;
+    }
+
+    .hint{
+      font-size:12px;
+      color:var(--muted);
+      margin-top:6px;
+      line-height:1.4;
+    }
+
+    #publicLinkPreview{
+      padding:10px 14px;
+      border-radius:12px;
+      background:rgba(255,255,255,0.06);
+      font-family:monospace;
+      font-size:14px;
+      word-break:break-all;
+      border:1px solid rgba(255,255,255,0.08);
+    }
+
+    .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .title{font-weight:800;font-size:14px}
+    .big{
+      font-size:18px;
+      font-weight:900;
+      letter-spacing:.2px;
+    }
+    .badge{
+      display:inline-flex;align-items:center;justify-content:center;
+      padding:6px 12px;border-radius:999px;font-weight:900;font-size:12px;
+      border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.06);
+      min-width:110px;
+    }
+    .badge.ok{color:#062713;background:rgba(37,194,110,.92);border-color:rgba(37,194,110,.92)}
+    .badge.ng{color:#2a060c;background:rgba(255,77,109,.92);border-color:rgba(255,77,109,.92)}
+    .badge.warn{color:#2a2006;background:rgba(255,209,102,.92);border-color:rgba(255,209,102,.92)}
+    .info{margin-top:10px;color:var(--muted);font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+    .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+    button{
+      cursor:pointer;border:1px solid rgba(255,255,255,0.12);
+      color:var(--text);background:var(--btn);
+      padding:10px 12px;border-radius:12px;font-weight:800;font-size:13px;
+    }
+    button:hover{background:var(--btn2)}
+    button.danger{background:rgba(255,77,109,0.2);border-color:rgba(255,77,109,0.35)}
+    button.danger:hover{background:rgba(255,77,109,0.28)}
+    .grid{display:grid;grid-template-columns:1fr;gap:12px}
+    @media (min-width:820px){.grid{grid-template-columns:1fr 1fr}}
+    code{color:#d9e1ff}
+    details{margin-top:10px}
+    summary{cursor:pointer;color:var(--muted);font-weight:800}
+    .kv{display:grid;grid-template-columns:120px 1fr;gap:8px;margin-top:10px;font-size:12px;color:var(--muted)}
+    .kv div:nth-child(odd){color:#c9d1ff}
+
+/* ★ BUTT card (yellow accent) */
+.buttCard.is-yellow{
+  border: 1px solid rgba(255, 215, 80, 0.42);
+  box-shadow: 0 0 0 1px rgba(255, 215, 80, 0.10) inset;
+}
+.buttCard.is-yellow .title{
+  color: rgba(255, 230, 140, 0.98);
+}
+.buttCard.is-yellow button{
+  border-color: rgba(255, 215, 80, 0.28);
+} 
+/* gentle yellow pulse (onboarding) */
+
+/* STRONG onboarding highlight */
+.arc-blink-yellow{
+  animation: arcBlinkYellowStrong 0.9s ease-in-out infinite;
+  border-radius: 14px;
+}
+
+@keyframes arcBlinkYellowStrong{
+  0% {
+    outline: 2px solid rgba(255,215,80,0.18);
+    box-shadow:
+      0 0 0 rgba(255,215,80,0.00),
+      0 0 0 1px rgba(255,215,80,0.08) inset;
+  }
+  50% {
+    outline: 3px solid rgba(255,215,80,0.78);
+    box-shadow:
+      0 0 32px rgba(255,215,80,0.65),
+      0 0 0 2px rgba(255,215,80,0.22) inset;
+  }
+  100% {
+    outline: 2px solid rgba(255,215,80,0.18);
+    box-shadow:
+      0 0 0 rgba(255,215,80,0.00),
+      0 0 0 1px rgba(255,215,80,0.08) inset;
+  }
+}
+
+  .setupBlink {
+    position: relative;
+    border: 1px solid rgba(255, 215, 80, .35);
+  }
+
+  .setupBlink.is-blinking {
+    animation: setupPulse 1.2s ease-in-out infinite;
+  }
+
+  @keyframes setupPulse {
+    0%, 100% { box-shadow: 0 0 0 rgba(255,215,80,0.0); }
+    50%      { box-shadow: 0 0 18px rgba(255,215,80,0.35); }
+  }
+
+  .setupBlink.is-blinking input {
+    background: rgba(0,0,0,0.25);
+  }
+
+/* Public setup: blink card only (do NOT affect inputs) */
+#publicSetupInputs.setupBlink.is-blinking input{
+  background: unset !important;
+}
+
+.dev-only{display:none!important;}
+
+#arcFooter span{
+  color:#111827;
+  opacity:1 !important;
+}
+
+#footerTrial{
+  color:#2563eb;
+  font-weight:800;
+}
+
+#footerPrice{
+  color:#111827;
+  font-weight:900;
+}
+
+.topbarMain{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  width:100%;
+}
+
+.topbarBrand{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+
+.brandSlot{
+  width:44px;
+  height:44px;
+  border-radius:10px;
+  background:linear-gradient(180deg, #4b5563 0%, #111827 100%);
+  flex:0 0 44px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+}
+
+.brandSlot img{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  display:block;
+}
+
+.topbarTitle{
+  font-size:18px;
+  font-weight:800;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  line-height:1;
+  white-space:nowrap;
+}
+
+.topbarActions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  min-width:72px;
+}
+
+.arcActionBtn{
+  appearance:none;
+  border:1px solid #22c55e;
+  background:linear-gradient(180deg, rgba(55,65,81,.96) 0%, rgba(17,24,39,.98) 100%);
+  color:#f9fafb;
+  border-radius:12px;
+  padding:10px 14px;
+  font-size:13px;
+  font-weight:800;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  line-height:1;
+  cursor:pointer;
+}
+
+.mainStatValue{
+  font-size:46px;
+  line-height:1;
+  font-weight:900;
+  letter-spacing:.01em;
+  margin-top:10px;
+  margin-bottom:12px;
+}
+
+#mainStatsCard{
+  margin-left:148px;
+  width:calc(100% - 164px);
+  max-width:820px;
+}
+
+#listenerMini{
+  position:fixed !important;
+  left:20px;
+  top:22px;
+  width:116px;
+  min-height:112px;
+  margin:0 !important;
+  padding:14px 16px !important;
+  display:block !important;
+  border:none !important;
+  border-radius:16px !important;
+  background:linear-gradient(180deg,#374151 0%,#111827 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.05),
+    0 10px 28px rgba(0,0,0,.25);
+  z-index:40;
+  box-sizing:border-box;
+}
+
+#timeMini{
+  position:fixed;
+  left:20px;
+  top:148px;
+  width:116px;
+  min-height:112px;
+  padding:14px 16px;
+  border-radius:16px;
+  background:linear-gradient(180deg,#374151 0%,#111827 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.05),
+    0 10px 28px rgba(0,0,0,.25);
+  z-index:40;
+  box-sizing:border-box;
+}
+
+#timeMini .miniLabel{
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.10em;
+  opacity:.9;
+  text-transform:uppercase;
+}
+
+#clockTime{
+  font-size:24px;
+  line-height:1;
+  font-weight:900;
+  margin-top:8px;
+  margin-bottom:10px;
+}
+
+#clockDate{
+  font-size:11px;
+  opacity:.62;
+  line-height:1.35;
+}
+
+#listenerMini .miniLabel{
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.10em;
+  opacity:.9;
+  text-transform:uppercase;
+}
+
+#listenerMini #listenerNumber{
+  font-size:50px !important;
+  line-height:1;
+  font-weight:900;
+  margin-top:6px;
+}
+
+#topBar,
+#mainStatsCard,
+.wrap{
+  margin-left:180px;
+  width:calc(100% - 200px);
+  box-sizing:border-box;
+}
+
+#mainStatsCard{
+  max-width:700px;
+  min-height:132px;
+}
+
+.wrap{
+  max-width:none;
+}
+
+#buttTopArea{
+  margin-top:12px !important;
+  margin-left:0 !important;
+  max-width:none !important;
+}
+
+#btnShowButtCard{
+  margin:0 !important;
+}
+#arcFooter{
+  display:flex !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:12px !important;
+}
+
+#arcFooterLeft{
+  display:flex !important;
+  align-items:center !important;
+  gap:10px !important;
+  flex-wrap:nowrap !important;
+  white-space:nowrap !important;
+  min-width:0;
+}
+
+#arcFooterRight{
+  display:flex !important;
+  align-items:center !important;
+  gap:10px !important;
+  flex-wrap:nowrap !important;
+  white-space:nowrap !important;
+  margin-left:auto !important;
+}
+
+#footerTransferWrap{
+  display:flex !important;
+  align-items:center !important;
+  gap:10px !important;
+  flex-wrap:nowrap !important;
+}
+
+#footerTransferWrap button,
+#footerTransferWrap input{
+  flex:0 0 auto;
+}
+
+#restoreMigrationKey{
+  width:180px !important;
+}
+ </style>
+</head>
+<body>
+<!-- ===== TRIAL Top Center ===== -->
+<div id="trialTop"
+  style="position:fixed;top:10px;left:50%;transform:translateX(-50%);
+  z-index:10000; padding:8px 12px; border-radius:999px;
+  background:rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.18);
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  font-weight:900; letter-spacing:.3px; color:#ffffff;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:0 10px 26px rgba(0,0,0,0.35);
+  display:none;">
+  <span id="trialTopText">TRIAL</span>
+</div>
+
+<!-- ===== CHECKOUT (under TRIAL) ===== -->
+<button id="btnCheckout"
+  style="position:fixed;top:54px;left:50%;transform:translateX(-50%);
+  z-index:10000; padding:8px 12px; border-radius:999px;
+  background:rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.18);
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  font-weight:900; letter-spacing:.3px; color:#ffffff;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:0 10px 26px rgba(0,0,0,0.35);
+  display:none; cursor:pointer;">
+  CHECKOUT
+</button>
+<!-- ===== /CHECKOUT ===== -->
+  
+  <div id="headerRow">
+<!-- Listener mini -->
+<div id="listenerMini">
+  <div class="miniLabel">LISTENERS</div>
+  <div id="listenerNumber">0</div>
+</div>
+
+<div id="timeMini">
+  <div class="miniLabel">TIME</div>
+  <div id="clockTime">--:--</div>
+  <div id="clockDate">----</div>
+</div>
+
+<!-- ===== Broadcast Banner ===== -->
+  <div id="topBar" class="topbar warn">
+
+<div class="topbarMain">
+  <div class="topbarBrand">
+    <div class="brandSlot">
+      <img src="assets/arc-logo.png" alt="ARC logo">
+    </div>
+    <div class="topbarTitle">ASU RADIO CONTROL</div>
+  </div>
+  <div class="topbarActions">
+    <button id="btnOpenSetup" type="button" class="arcActionBtn">SET UP ARC</button>
+  </div>
+</div>
+
+<div class="card" id="mainStatsCard">
+  <div class="row">
+    <div class="title">TOTAL PLAYS</div>
+    <span id="totalAccessDate" class="badge">UPDATED: -</span>
+  </div>
+  <div id="totalAccessDaily" class="mainStatValue">0</div>
+  <div class="info">Successful /asuradio stream requests (200 / 206)</div>
+</div>
+
+<!-- ===================== -->
+<!-- BUTT top (always here) -->
+<!-- ===================== -->
+<div id="buttTopArea" style="max-width:980px;margin:0 auto 12px auto;">
+<div style="display:flex; gap:10px; align-items:center; margin-bottom:10px;">
+  <button id="btnShowButtCard">BUTT設定を表示</button>
+</div>  
+
+<div class="card buttCard is-yellow" id="cardButt">
+  <div class="row" style="justify-content: space-between; align-items:center;">
+    <div class="title">BUTT Connection Guide (Send)</div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <button id="btnButtDownload" class="btnSmall">Download BUTT</button>
+      <button id="btnCloseButtCard" class="btnSmall">CLOSE</button>
+    </div>
+  </div>
+
+  
+
+
+
+
+
+<div class="info" style="margin-top:8px;">
+    Follow these steps in BUTT (Icecast / SSL OFF):
+  </div>
+
+  <!-- フローガイド（カード横幅に合わせる） -->
+<div id="buttFlowGuide" class="info butt-flow-guide" style="margin-top:8px;">  
+    <b>SETTINGS</b> → <b>SERVER SETTINGS</b> → (top) <b>ADD</b> → <b>NAME</b> → <b>Icecast</b> → copy the blinking fields below
+  </div>
+
+  <!-- BUTT-like layout (3 rows) -->
+  <div class="grid" style="margin-top:14px;">
+    <!-- Row1 Left: Address -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Address</div>
+        <button id="btnCopyButtHost" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttHost" class="info">-</div>
+    </div>
+
+    <!-- Row1 Right: Port -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Port</div>
+        <button id="btnCopyButtPort" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttPort" class="info">-</div>
+    </div>
+
+    <!-- Row2 Left: Password -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Password</div>
+        <button id="btnCopyButtPass" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttPass" class="info">••••••••</div>
+    </div>
+
+    <!-- Row2 Right: SHOW/HIDE -->
+    <div class="card" id="btnToggleButtPass" style="padding:12px; cursor:pointer; user-select:none;">
+      <div class="row" style="justify-content:center; align-items:center;">
+        <div id="buttPassToggleLabel" class="title" style="text-align:center;">SHOW</div>
+      </div>
+      <div class="info" style="text-align:center; margin-top:6px;">Click to show/hide</div>
+    </div>
+
+    <!-- Row3 Left: mount -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Icecast mountpoint</div>
+        <button id="btnCopyButtMount" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttMount" class="info">-</div>
+    </div>
+
+    <!-- Row3 Right: user -->
+    <div class="card" style="padding:12px;">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <div class="title">Icecast user</div>
+        <button id="btnCopyButtUser" class="btnSmall">Copy</button>
+      </div>
+      <div id="buttUser" class="info">-</div>
+    </div>
+  </div>
+
+  <details open style="margin-top:12px;">
+    <summary>Quick steps (only this section is enough)</summary>
+    <div class="info" style="margin-top:8px; line-height:1.9;">
+      1) BUTT → Settings → Server → Type: <b>Icecast</b><br/>
+      2) Copy Address / Port / Mount / User / Password from ARC<br/>
+      3) SSL/TLS: <b>OFF</b><br/>
+      4) Save → Connect
+    </div>
+  </details>
+</div>
+
+</div> <!-- /buttTopArea -->
+
+    <!-- 放送中/停止中（大表示） -->
+    <div class="card" id="onAirBanner">
+      <div class="row">
+        <div>
+          <div class="title">放送状態</div>
+          <div id="onAirText" class="big" style="font-size:28px;letter-spacing:.6px">確認中…</div>
+          <div id="onAirHint" class="info" style="margin-top:6px">-</div>
+        </div>
+        <span id="onAirBadge" class="badge warn" style="min-width:140px;font-size:14px;padding:10px 14px">確認中</span>
+      </div>
+    </div>
+
+    <!-- 全体ステータス -->
+    <div class="card dev-only">
+      <div class="row">
+        <div>
+          <div class="title">いまの状態</div>
+          <div id="overallText" class="big">-</div>
+        </div>
+        <span id="overallBadge" class="badge warn">確認中</span>
+      </div>
+      <div id="overallHint" class="info">-</div>
+    </div>
+
+    <!-- 公開設定（初回セットアップ） -->
+
+<!-- 公開設定（初回セットアップ） -->
+<div class="card">
+  <div class="title">公開設定（初回セットアップ）</div>
+
+<!-- Public setup card (onboarding target) -->
+<div id="publicSetupInputs" class="card setupBlink" style="margin-top:10px;">
+
+  <div class="row" style="margin-bottom:14px;">
+    <div style="min-width:140px;">Station Name</div>
+    <div style="flex:1;">
+      <input id="stationName" type="text" placeholder="Example Radio" style="width:100%;" />
+      <div class="hint">
+        This name will appear on your public player page.
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;justify-content:center;margin:12px 0 18px 0;">
+    <button id="btnSaveSetup" type="button" style="min-width:220px;">
+      設定を保存
+    </button>
+  </div>
+
+  <div class="row" style="margin-top:16px;">
+    <div style="min-width:140px;">Your public link:</div>
+    <div style="flex:1;">
+      <div id="publicLinkPreview" style="
+        padding:10px 14px;
+        border-radius:12px;
+        background:rgba(255,255,255,0.06);
+        font-family:monospace;
+        font-size:14px;
+        word-break:break-all;
+      ">
+        https://asuradiocontrol.live/s/yourstation
+      </div>
+    </div>
+  </div>
+</div>
+
+  <div class="btns">
+    <button id="btnCopyPublicListen">公開URLをコピー</button>
+    <button id="btnCopyLanListen">LAN内URLをコピー</button>
+    <button id="btnCopyPublicEmbed">公開URL埋め込みコードをコピー</button>
+  </div>
+</div>
+
+  <!-- 接続チェック…（以下そのまま） -->
+    <div class="card">
+      <div class="title">接続チェック（どこで止まってるか一目で分かる）</div>
+      <div class="info">緑=OK / 黄=接続なし（放送してないだけ） / 赤=エラー</div>
+
+      <div id="flow" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;font-weight:900">
+        <div class="node" id="nButt">BUTT（送信）</div>
+        <div class="arrow">→</div>
+        <div class="node" id="nIce">Icecast（受信）</div>
+        <div class="arrow">→</div>
+        <div class="node" id="nHttp">入口HTTP</div>
+        <div class="arrow">→</div>
+        <div class="node" id="nHttps">入口HTTPS</div>
+        <div class="arrow">→</div>
+        <div class="node" id="nListener">リスナー</div>
+      </div>
+
+      <details style="margin-top:10px">
+        <summary style="cursor:pointer;color:var(--muted);font-weight:900">判定ルール（確認用）</summary>
+        <div class="info">
+・BUTT（送信）：Icecast の status に source が出たら緑（放送中）。無ければ黄（未送信）。
+・Icecast：status-json が取れれば緑。取れなければ赤。
+・入口HTTP/HTTPS：それぞれの status-json が取れれば緑。取れなければ赤。
+・リスナー：入口がどちらか生きていれば緑。
+        </div>
+      </details>
+
+      <style>
+        .node{
+          padding:10px 14px;border-radius:12px;
+          background:rgba(255,255,255,0.06);
+          border:1px solid rgba(255,255,255,0.14);
+          font-size:13px;
+        }
+        .node.ok{background:rgba(37,194,110,.92);border-color:rgba(37,194,110,.92);color:#062713}
+        .node.warn{background:rgba(255,209,102,.92);border-color:rgba(255,209,102,.92);color:#2a2006}
+        .node.ng{background:rgba(255,77,109,.92);border-color:rgba(255,77,109,.92);color:#2a060c}
+        .arrow{opacity:.7}
+      </style>
+    </div>
+
+<!-- ===== ARC Footer (Price only) ===== -->
+<div id="arcFooter" style="position:fixed;left:0;right:0;bottom:0;z-index:9999;
+  background:#ffffff;border-top:1px solid #e5e7eb;padding:10px 12px;
+  display:flex;gap:10px;align-items:center;justify-content:space-between;
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;">
+  <div id="arcFooterLeft" style="display:flex;gap:10px;align-items:center;"></div>
+  <div id="arcFooterRight" style="display:flex;gap:10px;align-items:center;margin-left:auto;">
+    <span id="footerPrice" style="font-weight:900;">¥-- / mo</span>
+    <span id="footerMarket" style="opacity:.75;">Market ¥--</span>
+  </div>
+
+<!-- ===== /ARC Footer ===== -->
+  <script src="./renderer.js"></script>
+</body>
+</html>
+
+<style>
+/* ==== ON AIR バナー色切替 ==== */
+#onAirBanner.onair{
+  background: linear-gradient(135deg,#1fa463,#0d3f2a) !important;
+  border-color:#25c26e !important;
+}
+#onAirBanner.offair{
+  background: linear-gradient(135deg,#8b1d2c,#3a0f17) !important;
+  border-color:#ff4d6d !important;
+}
+</style>
+

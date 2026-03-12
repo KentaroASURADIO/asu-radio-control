@@ -1,30 +1,40 @@
 const { spawn } = require("child_process");
+const { app } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
 let proc = null;
 
-function getRuntimeDir() {
-  return path.join(process.cwd(), "runtime", "tunnel");
+function getTunnelRuntimeDir() {
+  return path.join(app.getPath("userData"), "runtime", "tunnel");
+}
+
+function getCloudflaredExePath() {
+  const base = app.isPackaged ? process.resourcesPath : __dirname;
+  return path.join(base, "runtime", "cloudflared", "cloudflared.exe");
 }
 
 function ensureDir() {
-  const dir = getRuntimeDir();
+  const dir = getTunnelRuntimeDir();
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
 
 function statePath() {
-  return path.join(getRuntimeDir(), "state.json");
+  return path.join(getTunnelRuntimeDir(), "state.json");
 }
 
 function pidPath() {
-  return path.join(getRuntimeDir(), "cloudflared.pid");
+  return path.join(getTunnelRuntimeDir(), "cloudflared.pid");
+}
+
+function configPath() {
+  return path.join(getTunnelRuntimeDir(), "config.yml");
 }
 
 function writeState(obj) {
   ensureDir();
-  fs.writeFileSync(statePath(), JSON.stringify(obj, null, 2));
+  fs.writeFileSync(statePath(), JSON.stringify(obj, null, 2), "utf-8");
 }
 
 function writePid(pid) {
@@ -50,37 +60,69 @@ function start() {
   if (proc) return { ok: true, already: true };
 
   const PUBLIC = "https://asuradiocontrol.live";
-
   ensureDir();
   writeState({ status: "starting", publicUrl: PUBLIC });
 
-  const cloudflared = path.join(process.cwd(), "runtime", "cloudflared", "cloudflared.exe"); 
+  let lastLog = "";
+
+  const cloudflared = getCloudflaredExePath();
+  if (!fs.existsSync(cloudflared)) {
+    writeState({
+      status: "error",
+      publicUrl: PUBLIC,
+      error: `cloudflared not found: ${cloudflared}`
+    });
+    return { ok: false, error: `cloudflared not found: ${cloudflared}` };
+  }
+
+  const cfg = configPath();
+  if (!fs.existsSync(cfg)) {
+    writeState({
+      status: "error",
+      publicUrl: PUBLIC,
+      error: `config.yml not found: ${cfg}`
+    });
+    return { ok: false, error: `config.yml not found: ${cfg}` };
+  }
+
   proc = spawn(
     cloudflared,
     [
       "tunnel",
       "--config",
-           path.join(process.env.USERPROFILE || process.env.HOME || "", ".cloudflared", "config.yml"),
+      cfg,
       "run",
       "asuradiocontrol",
     ],
-    { stdio: ["ignore", "pipe", "pipe"] }
+    {
+      cwd: getTunnelRuntimeDir(),
+      stdio: ["ignore", "pipe", "pipe"],
+    }
   );
 
-  // spawn できたら pid を保存
   if (proc && proc.pid) writePid(proc.pid);
 
-  // 起動失敗（cloudflared が無い、権限など）を拾う
   proc.on("error", (e) => {
     proc = null;
     clearPid();
-    writeState({ status: "error", error: String(e && e.message ? e.message : e) });
+    writeState({
+      status: "error",
+      publicUrl: PUBLIC,
+      error: String(e && e.message ? e.message : e),
+      log: lastLog
+    });
   });
 
   const onData = (d) => {
     const txt = d.toString();
+    lastLog = (lastLog + "\n" + txt).slice(-4000);
+
     if (txt.includes("Registered tunnel connection")) {
-      writeState({ status: "running", publicUrl: PUBLIC });
+      writeState({
+        status: "running",
+        publicUrl: PUBLIC,
+        log: lastLog
+      });
     }
   };
 
@@ -90,18 +132,22 @@ function start() {
   proc.on("exit", (code, signal) => {
     proc = null;
     clearPid();
-    writeState({ status: "stopped", code, signal });
+    writeState({
+      status: "stopped",
+      publicUrl: PUBLIC,
+      code,
+      signal,
+      log: lastLog
+    });
   });
 
   return { ok: true };
 }
 
 function stop() {
-  // プロセスを掴んでいる場合
   if (proc) {
     try { proc.kill("SIGTERM"); } catch (_) {}
 
-    // まだ生きてたら SIGKILL（保険）
     const p = proc;
     setTimeout(() => {
       try { if (p && !p.killed) p.kill("SIGKILL"); } catch (_) {}
@@ -116,13 +162,10 @@ function stop() {
 }
 
 function status() {
-  // いまこのプロセスを保持しているか（最重要）
   if (proc) return { status: "running", pid: proc.pid, held: true, ...readStateSafe() };
-
-  // state.json は参考情報（残骸の可能性がある）
-  const st = readStateSafe();
-  return { ...st, held: false };
+  return { ...readStateSafe(), held: false };
 }
 
 module.exports = { start, stop, status, readStateSafe };
+
 

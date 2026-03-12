@@ -1,0 +1,62 @@
+{
+  "ja": {
+    "app_title": "Asu Radio Control",
+    "ddns_title": "DDNS（DuckDNS）",
+    "help_label": "説明を見る",
+
+    "ddns_help_title": "DuckDNSとは？",
+    "ddns_help_body": "IPアドレスが変わっても、同じURLでアクセスできるようにする無料サービスです。\\nこのアプリは、DuckDNSへ現在のIPアドレスを自動で登録（更新）します。",
+
+    "domain_label": "DuckDNS サブドメイン（例：asuradio）",
+    "domain_placeholder": "asuradio",
+    "domain_small": "DuckDNSで作成した「名前」を入力します。\\n例：asuradio → asuradio.duckdns.org",
+    "domain_help_title": "どこで作る？",
+    "domain_help_body": "DuckDNSのサイトで「domains」に追加した名前です。\\nこの欄は asuradio のように“名前だけ”入れます（.duckdns.org は不要）。",
+
+    "token_label": "更新キー（DuckDNS）",
+    "token_placeholder": "DuckDNSの管理画面に表示されているキーを貼り付け",
+    "token_small": "DuckDNSが発行する「更新用の合鍵」です。\\nこのキーはこのPC内に安全に保存されます（外部に公開されません）。",
+    "token_help_title": "更新キーって何？",
+    "token_help_body": "DuckDNSに「この人はIP更新してOK」という権限を伝えるための鍵です。\\nDuckDNSの管理画面上部に Token として表示されています。\\n※このアプリはキーを安全に保存し、DuckDNS更新にだけ使用します。",
+
+    "btn_save": "更新キーを保存",
+    "btn_ip": "現在のIPを確認",
+    "btn_apply": "IPをDuckDNSに反映",
+
+    "result_title": "結果",
+    "result_initial": "ここに実行結果が表示されます",
+
+    "msg_need_domain": "DuckDNSサブドメインを入力してください",
+    "msg_saved": "保存しました"
+  },
+  "en": {
+    "app_title": "Asu Radio Control",
+    "ddns_title": "DDNS (DuckDNS)",
+    "help_label": "Help",
+
+    "ddns_help_title": "What is DuckDNS?",
+    "ddns_help_body": "DuckDNS is a free service that keeps the same URL even if your public IP changes.\\nThis app automatically updates your current public IP to DuckDNS.",
+
+    "domain_label": "DuckDNS subdomain (e.g., asuradio)",
+    "domain_placeholder": "asuradio",
+    "domain_small": "Enter the name you created on DuckDNS.\\nExample: asuradio → asuradio.duckdns.org",
+    "domain_help_title": "Where do I create it?",
+    "domain_help_body": "It is the name you added under “domains” on DuckDNS.\\nEnter only the name (no .duckdns.org).",
+
+    "token_label": "Update Key (DuckDNS)",
+    "token_placeholder": "Paste the key shown on DuckDNS (Token)",
+    "token_small": "This is your “update key” issued by DuckDNS.\\nIt is stored securely on this PC and not shared publicly.",
+    "token_help_title": "What is an update key?",
+    "token_help_body": "This key authorizes IP updates to DuckDNS.\\nIt is shown as “Token” at the top of the DuckDNS page.\\nThis app stores it securely and uses it only for DuckDNS updates.",
+
+    "btn_save": "Save update key",
+    "btn_ip": "Check current IP",
+    "btn_apply": "Apply IP to DuckDNS",
+
+    "result_title": "Result",
+    "result_initial": "Results will appear here.",
+
+    "msg_need_domain": "Please enter a DuckDNS subdomain.",
+    "msg_saved": "Saved."
+  }
+}

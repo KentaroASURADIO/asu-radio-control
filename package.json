@@ -38,10 +38,11 @@
     "!**/*.bak.*",
     "!**/.DS_Store"
   ],
-  "extraResources": [
-    { "from": "templates", "to": "templates" },
-    { "from": "runtime/cloudflared", "to": "runtime/cloudflared" }
-  ],
+"extraResources": [
+  { "from": "templates", "to": "templates" },
+  { "from": "runtime/cloudflared", "to": "runtime/cloudflared" },
+  { "from": "bundled", "to": "bundled" }
+],
   "mac": {
     "target": ["dmg"],
     "icon": "build/icon.icns"
