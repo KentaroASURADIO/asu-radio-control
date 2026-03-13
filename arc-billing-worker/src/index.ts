@@ -4,7 +4,14 @@ export interface Env {
   STRIPE_SECRET_KEY: string;
   STRIPE_WEBHOOK_SECRET: string;
 
-  STRIPE_PRICE_ID_PHASE1_JPY: string;
+  STRIPE_PRICE_ID_7000_JPY: string;
+  STRIPE_PRICE_ID_11000_JPY: string;
+  STRIPE_PRICE_ID_15000_JPY: string;
+  STRIPE_PRICE_ID_19000_JPY: string;
+  STRIPE_PRICE_ID_23000_JPY: string;
+  STRIPE_PRICE_ID_27000_JPY: string;
+  STRIPE_PRICE_ID_30000_JPY: string;
+
   STRIPE_SUCCESS_URL: string;
   STRIPE_CANCEL_URL: string;
 
@@ -33,6 +40,28 @@ function text(s: string, status = 200): Response {
       "access-control-allow-methods": "GET,POST,OPTIONS",
     },
   });
+}
+
+function getArcPriceJPYFromJoined(joinedRaw: unknown): number {
+  const joined = Math.max(0, Math.floor(Number(joinedRaw || 0) || 0));
+
+  if (joined >= 280) return 30000;
+  if (joined >= 240) return 27000;
+  if (joined >= 200) return 23000;
+  if (joined >= 150) return 19000;
+  if (joined >= 100) return 15000;
+  if (joined >= 50) return 11000;
+  return 7000;
+}
+
+function getStripePriceIdForJPY(env: Env, priceJPY: number): string {
+  if (priceJPY >= 30000) return env.STRIPE_PRICE_ID_30000_JPY;
+  if (priceJPY >= 27000) return env.STRIPE_PRICE_ID_27000_JPY;
+  if (priceJPY >= 23000) return env.STRIPE_PRICE_ID_23000_JPY;
+  if (priceJPY >= 19000) return env.STRIPE_PRICE_ID_19000_JPY;
+  if (priceJPY >= 15000) return env.STRIPE_PRICE_ID_15000_JPY;
+  if (priceJPY >= 11000) return env.STRIPE_PRICE_ID_11000_JPY;
+  return env.STRIPE_PRICE_ID_7000_JPY;
 }
 
 async function markActive(
@@ -64,20 +93,27 @@ async function handleCheckout(req: Request, env: Env): Promise<Response> {
     return json({ ok: false, error: "stationId required" }, 400);
   }
 
-const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
-  apiVersion: "2026-02-25.clover",
-});
+  const joined = 0;
+  const priceJPY = getArcPriceJPYFromJoined(joined);
+  const stripePriceId = getStripePriceIdForJPY(env, priceJPY);
 
-  // ✅ A) Checkout作成時に metadata.stationId を必ず付ける（Webhookで拾う）
-  const session = await stripe.checkout.sessions.create({
-    mode: "subscription",
-    line_items: [{ price: env.STRIPE_PRICE_ID_PHASE1_JPY, quantity: 1 }],
-    success_url: env.STRIPE_SUCCESS_URL,
-    cancel_url: env.STRIPE_CANCEL_URL,
-    metadata: { stationId },
+  const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
+    apiVersion: "2026-02-25.clover",
   });
 
-    return json({ ok: true, url: session.url, id: session.id });
+  const session = await stripe.checkout.sessions.create({
+    mode: "subscription",
+    line_items: [{ price: stripePriceId, quantity: 1 }],
+    success_url: env.STRIPE_SUCCESS_URL,
+    cancel_url: env.STRIPE_CANCEL_URL,
+    metadata: {
+      stationId,
+      plan: "pro",
+      priceJPY: String(priceJPY),
+    },
+  });
+
+  return json({ ok: true, url: session.url, id: session.id });
 }
 
 async function handleStatus(req: Request, env: Env): Promise<Response> {
@@ -142,7 +178,10 @@ try {
 
     if (!stationId) return text("Missing stationId in metadata", 400);
 
-        await markActive(env, stationId, event.id, "pro", 7000);
+    const plan = String(session?.metadata?.plan || "pro");
+    const priceLockedJPY = Number(session?.metadata?.priceJPY || 7000) || 7000;
+
+    await markActive(env, stationId, event.id, plan, priceLockedJPY);
     return text("OK", 200);
   }
 
