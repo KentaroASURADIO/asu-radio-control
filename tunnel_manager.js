@@ -32,6 +32,21 @@ function configPath() {
   return path.join(getTunnelRuntimeDir(), "config.yml");
 }
 
+function appConfigPath() {
+  return path.join(app.getPath("userData"), "config", "app.json");
+}
+
+function readTunnelIdFromAppConfig() {
+  try {
+    const p = appConfigPath();
+    if (!fs.existsSync(p)) return "";
+    const cfg = JSON.parse(fs.readFileSync(p, "utf-8"));
+    return String(cfg?.station?.identity?.tunnelId || "").trim();
+  } catch (_) {
+    return "";
+  }
+}
+
 function writeState(obj) {
   ensureDir();
   fs.writeFileSync(statePath(), JSON.stringify(obj, null, 2), "utf-8");
@@ -73,6 +88,50 @@ function readPublicUrlFromRuntimeConfig() {
   }
 }
 
+function readTunnelRuntimeInfo() {
+  try {
+    const p = configPath();
+    if (!fs.existsSync(p)) {
+      return { tunnelId: "", hostname: "", label: "" };
+    }
+
+    const txt = fs.readFileSync(p, "utf-8");
+    const hostMatch = txt.match(/^\s*-\s*hostname:\s*([^\r\n#]+)\s*$/m);
+
+const tunnelId = readTunnelIdFromAppConfig();
+    const hostname = String((hostMatch && hostMatch[1]) || "").trim();
+    const label = hostname ? hostname.replace(/\.asuradiocontrol\.live$/i, "") : "";
+
+    return { tunnelId, hostname, label };
+  } catch (_) {
+    return { tunnelId: "", hostname: "", label: "" };
+  }
+}
+
+function ensureDnsRoute(cloudflared) {
+  try {
+    const { tunnelId, label } = readTunnelRuntimeInfo();
+    if (!cloudflared || !tunnelId || !label) return;
+
+    const r = spawn(cloudflared, ["tunnel", "route", "dns", tunnelId, label], {
+      cwd: getTunnelRuntimeDir(),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let out = "";
+    let err = "";
+
+    if (r.stdout) r.stdout.on("data", d => { out += d.toString(); });
+    if (r.stderr) r.stderr.on("data", d => { err += d.toString(); });
+
+    r.on("exit", (code) => {
+      console.log("[tunnel_manager] route dns exit", { code, tunnelId, label, out, err });
+    });
+  } catch (e) {
+    console.log("[tunnel_manager] route dns error", String(e && e.message ? e.message : e));
+  }
+}
+
 function start() {
   if (proc) return { ok: true, already: true };
 
@@ -94,7 +153,9 @@ console.log("[tunnel_manager] PUBLIC =", PUBLIC, "config =", configPath());
   }
 
   const cfg = configPath();
-  if (!fs.existsSync(cfg)) {
+    ensureDnsRoute(cloudflared);
+
+if (!fs.existsSync(cfg)) {
     writeState({
       status: "error",
       publicUrl: PUBLIC,

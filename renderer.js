@@ -1310,13 +1310,13 @@ async function getPublicListenUrl(){
       const r = await window.asu.getStationIdentity();
       const hostname = String(r?.identity?.hostname || "").trim();
       if (r?.ok && hostname) {
-        return `https://${hostname}/listen`;
+        return `https://${hostname}/listen.html`;
       }
     }
   } catch (_) {}
 
   const stationId = getStationId();
-  return `https://${location.hostname}/listen`;
+  return `https://${location.hostname}/listen.html`;
 }
 
 // クリップボードへコピー（Electron優先 + fallback）

@@ -1146,7 +1146,7 @@ function makeHostnameLabelFromStationName(name){
 }
 
 function buildArcHostnameFromStationName(name){
-  return `${makeHostnameLabelFromStationName(name)}.arc-radio.live`;
+return `${makeHostnameLabelFromStationName(name)}.asuradiocontrol.live`;
 }
 
 function syncTunnelHostnameToRuntimeConfig(userDataDir, hostname){
@@ -1222,8 +1222,9 @@ DATA_DIR: toNginxPath(runtimeDir),
         ICECAST_PORT: 8000,
         NGINX_HTTP_PORT: 8080,
         NGINX_HTTPS_PORT: 8443,
-        SSL_CERT: toNginxPath(path.join(runtimeDir, "ssl", "dev.crt")),
+                SSL_CERT: toNginxPath(path.join(runtimeDir, "ssl", "dev.crt")),
         SSL_KEY:  toNginxPath(path.join(runtimeDir, "ssl", "dev.key")),
+        NGINX_HTML_DIR: toNginxPath(path.join(runtimeDir, "nginx", "html")),
       }
     );
   }
