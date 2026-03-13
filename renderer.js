@@ -1474,12 +1474,12 @@ const MAX_STATIONS = 999;
 const FINAL_REVIEW_THRESHOLD = 10;
 
 const ARC_PRICE_PHASES = [
-  { upTo: 99,  price: 7000 },
-  { upTo: 199, price: 11000 },
-  { upTo: 299, price: 15000 },
-  { upTo: 399, price: 19000 },
-  { upTo: 599, price: 23000 },
-  { upTo: 799, price: 27000 },
+  { upTo: 49,  price: 7000 },
+  { upTo: 99,  price: 11000 },
+  { upTo: 149, price: 15000 },
+  { upTo: 199, price: 19000 },
+  { upTo: 239, price: 23000 },
+  { upTo: 279, price: 27000 },
   { upTo: 999, price: 30000 },
 ];
 
@@ -1528,12 +1528,14 @@ async function refreshBillingFooter(){
     const api = window.asu;
     if (!api || !api.getBillingInfo) return;
 
-    const b = await api.getBillingInfo();
+        const b = await api.getBillingInfo();
     if (!b) return;
 
-    const st = String(b.status || "none");
+        const billing = b.billing || b;
+    const st = String(billing.status || "none");
+    const plan = String(billing.plan || "pro");
 
-const endsAt = (b.trial && b.trial.endsAt) ? new Date(b.trial.endsAt).getTime() : 0;
+const endsAt = (billing.trial && billing.trial.endsAt) ? new Date(billing.trial.endsAt).getTime() : 0;
 const now = Date.now();
 const diffMs = endsAt ? (endsAt - now) : 0;
 
@@ -1542,15 +1544,15 @@ const daysLeft = (totalMinLeft !== null) ? Math.floor(totalMinLeft / (60 * 24)) 
 const hoursLeft = (totalMinLeft !== null) ? Math.floor((totalMinLeft % (60 * 24)) / 60) : null;
 const minsLeft  = (totalMinLeft !== null) ? (totalMinLeft % 60) : null;
 
-const locked = Number(b.priceLockedJPY || 0) || 0;
-const market = Number(b.marketPriceJPY || 0) || 0;
+const locked = Number(billing.priceLockedJPY || 0) || 0;
+const market = Number(billing.marketPriceJPY || 0) || 0;
 
 const joinedRaw =
   Number(
-    b.activeStations ??
-    b.joinedStations ??
-    b.stationsJoined ??
-    b.activeCount ??
+    billing.activeStations ??
+    billing.joinedStations ??
+    billing.stationsJoined ??
+    billing.activeCount ??
     0
   ) || 0;
 
@@ -1722,7 +1724,7 @@ if (checkoutBtn) {
 
 // ===== FOOTER =====
 if (sidEl) {
-  sidEl.textContent = "Station ID: " + ((b && (b.stationId || b.billing?.stationId)) ? (b.stationId || b.billing.stationId) : "--");
+  sidEl.textContent = "Station ID: " + ((b && b.stationId) ? b.stationId : (billing.stationId || "--"));
 }
 
 if (transferBtn && !transferBtn.dataset.bound) {
@@ -1860,7 +1862,7 @@ if (restoreRunBtn && !restoreRunBtn.dataset.bound) {
 }
 
 if (pEl) {
-  pEl.textContent = `  CURRENT ¥${arc.currentPrice.toLocaleString()} / month`;
+      pEl.textContent = `  ${(locked > 0 ? "YOUR PRICE" : "CURRENT")} ¥${(locked > 0 ? locked : arc.currentPrice).toLocaleString()} / month`;
 }
 
 if (mEl) {

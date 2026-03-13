@@ -817,9 +817,10 @@ function ensureTrialInitialized(cfg){
   const b = cfg.billing || (cfg.billing = {});
   const t = b.trial || (b.trial = {});
 
-  if (!t.startedAt) t.startedAt = null;
+    if (!t.startedAt) t.startedAt = null;
   if (!t.endsAt) t.endsAt = null;
   if (typeof b.status !== "string" || !b.status) b.status = "none";
+  if (typeof b.plan !== "string" || !b.plan) b.plan = "pro";
 
   return b;
 }
@@ -1051,14 +1052,15 @@ if (offset > stat.size){
 
 function calcMarketPriceJPY(adoptionCount){
   const n = Number(adoptionCount || 0) || 0;
-  if (n >= 300) return 22000;
-  if (n >= 250) return 20000;
-  if (n >= 200) return 18000;
-  if (n >= 150) return 16000;
-  if (n >= 100) return 14000;
-  if (n >= 50)  return 12000;
-  return 10000;
+  if (n >= 280) return 30000;
+  if (n >= 240) return 27000;
+  if (n >= 200) return 23000;
+  if (n >= 150) return 19000;
+  if (n >= 100) return 15000;
+  if (n >= 50)  return 11000;
+  return 7000;
 }
+
 function shouldBlockPublic(cfg){
   const publicEnabled = !!cfg?.network?.publicAccess?.enabled;
   if (!publicEnabled) return false;
@@ -1917,9 +1919,13 @@ const out = {
     const remoteUpdatedAt = j.updatedAt || null;
 
     // 4) active なら userData/config.json を更新して保存（TRIAL停止の本命）
-    if (remoteStatus === "active") {
+       if (remoteStatus === "active") {
       cfg.billing = cfg.billing || {};
       cfg.billing.status = "active";
+      cfg.billing.plan = String(j.plan || cfg.billing.plan || "pro");
+      if (Number.isFinite(Number(j.priceLockedJPY))) {
+        cfg.billing.priceLockedJPY = Number(j.priceLockedJPY);
+      }
       cfg.billing.activatedAt = cfg.billing.activatedAt || new Date().toISOString();
       cfg.billing.lastStatusSyncAt = new Date().toISOString();
       cfg.billing.remoteUpdatedAt = remoteUpdatedAt;
@@ -1933,8 +1939,11 @@ const out = {
         return out;
       }
     } else {
-      // trial のままでも同期時刻だけ付ける（任意・壊さない）
       cfg.billing = cfg.billing || {};
+      if (j.plan) cfg.billing.plan = String(j.plan);
+      if (Number.isFinite(Number(j.priceLockedJPY))) {
+        cfg.billing.priceLockedJPY = Number(j.priceLockedJPY);
+      }
       cfg.billing.lastStatusSyncAt = new Date().toISOString();
       cfg.billing.remoteUpdatedAt = remoteUpdatedAt;
       try { saveConfig(userDataDir, cfg); } catch (_) {}
@@ -2062,11 +2071,15 @@ ipcMain.handle("asu:claim-migration", async (_evt, args = {}) => {
       };
     }
 
-    const billing = j.billing || {};
+        const billing = j.billing || {};
 
     cfg.billing = cfg.billing || {};
     cfg.billing.stationId = stationId;
     if (billing.status) cfg.billing.status = billing.status;
+    if (billing.plan) cfg.billing.plan = String(billing.plan);
+    if (Number.isFinite(Number(billing.priceLockedJPY))) {
+      cfg.billing.priceLockedJPY = Number(billing.priceLockedJPY);
+    }
     if (billing.activatedAt) cfg.billing.activatedAt = billing.activatedAt;
 
     try { saveConfig(userDataDir, cfg); } catch (_) {}

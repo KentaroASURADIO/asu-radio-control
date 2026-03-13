@@ -35,10 +35,18 @@ function text(s: string, status = 200): Response {
   });
 }
 
-async function markActive(env: Env, stationId: string, eventId?: string) {
+async function markActive(
+  env: Env,
+  stationId: string,
+  eventId?: string,
+  plan = "pro",
+  priceLockedJPY = 7000
+) {
   const key = `station:${stationId}`;
   const payload = {
     status: "active",
+    plan,
+    priceLockedJPY,
     updatedAt: new Date().toISOString(),
     lastEventId: eventId || null,
   };
@@ -69,7 +77,7 @@ const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
     metadata: { stationId },
   });
 
-  return json({ ok: true, checkoutUrl: session.url, id: session.id });
+    return json({ ok: true, url: session.url, id: session.id });
 }
 
 async function handleStatus(req: Request, env: Env): Promise<Response> {
@@ -80,19 +88,21 @@ async function handleStatus(req: Request, env: Env): Promise<Response> {
   const key = `station:${stationId}`;
   const raw = await env.BILLING_KV.get(key);
 
-  if (!raw) {
-    // 未登録＝trial扱い（最短）
-    return json({ ok: true, stationId, status: "trial" }, 200);
-  }
+if (!raw) {
+  // not registered yet -> treat as trial
+  return json({ ok: true, stationId, status: "trial" }, 200);
+}
 
   let data: any = null;
   try { data = JSON.parse(raw); } catch (_) {}
   return json({
-    ok: true,
-    stationId,
-    status: data?.status || "trial",
-    updatedAt: data?.updatedAt || null,
-  }, 200);
+  ok: true,
+  stationId,
+  status: data?.status || "trial",
+  plan: data?.plan || null,
+  priceLockedJPY: data?.priceLockedJPY || null,
+  updatedAt: data?.updatedAt || null,
+}, 200);
 }
 
 async function handleWebhook(req: Request, env: Env): Promise<Response> {
@@ -132,7 +142,7 @@ try {
 
     if (!stationId) return text("Missing stationId in metadata", 400);
 
-    await markActive(env, stationId, event.id);
+        await markActive(env, stationId, event.id, "pro", 7000);
     return text("OK", 200);
   }
 
