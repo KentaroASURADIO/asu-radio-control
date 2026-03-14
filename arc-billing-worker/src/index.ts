@@ -89,9 +89,11 @@ async function handleCheckout(req: Request, env: Env): Promise<Response> {
 
   const body = await req.json().catch(() => null) as any;
   const stationId = body?.stationId;
+  const successUrl = body?.successUrl;
+  const cancelUrl = body?.cancelUrl;
   if (!stationId || typeof stationId !== "string") {
     return json({ ok: false, error: "stationId required" }, 400);
-  }
+  }  
 
   const joined = 0;
   const priceJPY = getArcPriceJPYFromJoined(joined);
@@ -104,8 +106,8 @@ async function handleCheckout(req: Request, env: Env): Promise<Response> {
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
     line_items: [{ price: stripePriceId, quantity: 1 }],
-    success_url: env.STRIPE_SUCCESS_URL,
-    cancel_url: env.STRIPE_CANCEL_URL,
+    success_url: successUrl || env.STRIPE_SUCCESS_URL,
+cancel_url: cancelUrl || env.STRIPE_CANCEL_URL,
     metadata: {
       stationId,
       plan: "pro",

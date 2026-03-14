@@ -1878,12 +1878,13 @@ ipcMain.handle("asu:get-billing-info", async () => {
 
   // 1) userData/config.json を読む（本命）
   let cfg = null;
-  try {
-    cfg = loadConfig(userDataDir);
-  } catch (e) {
-    console.log("[billing] loadConfig failed:", String(e));
-    cfg = null;
-  }
+try {
+  const cfgRes = loadConfig(userDataDir);
+  cfg = (cfgRes && cfgRes.config) ? cfgRes.config : cfgRes;
+} catch (e) {
+  console.log("[billing] loadConfig failed:", String(e));
+  cfg = null;
+}
 
 const billing = (cfg && cfg.billing) ? cfg.billing : {};
 
@@ -2109,8 +2110,8 @@ ipcMain.handle("asu:get-checkout-url", async () => {
 
   // dev はローカル worker、後で本番URLに切替
   const endpoint =
-    process.env.ARC_BILLING_URL ||
-    "http://127.0.0.1:8787/api/checkout";
+  process.env.ARC_BILLING_URL ||
+  "https://arc-billing-worker.arc-billing.workers.dev/api/checkout";
 
   // Node fetch（Node 18+ならグローバル。念のため）
   const _fetch = global.fetch || (await import("node-fetch")).default;

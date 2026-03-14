@@ -1529,7 +1529,7 @@ async function refreshBillingFooter(){
     if (!api || !api.getBillingInfo) return;
 
         const b = await api.getBillingInfo();
-    if (!b) return;
+if (!b) return;
 
         const billing = b.billing || b;
     const st = String(billing.status || "none");
