@@ -18,16 +18,16 @@
    * Stripe settings
    */
 "vars": {
-  "STRIPE_PRICE_ID_7000_JPY": "price_7000_here",
-  "STRIPE_PRICE_ID_11000_JPY": "price_11000_here",
-  "STRIPE_PRICE_ID_15000_JPY": "price_15000_here",
-  "STRIPE_PRICE_ID_19000_JPY": "price_19000_here",
-  "STRIPE_PRICE_ID_23000_JPY": "price_23000_here",
-  "STRIPE_PRICE_ID_27000_JPY": "price_27000_here",
-  "STRIPE_PRICE_ID_30000_JPY": "price_30000_here",
+  "STRIPE_PRICE_ID_7000_JPY": "price_1TAg3mIzxHhEqYjKYD3K8xiV",
+  "STRIPE_PRICE_ID_11000_JPY": "price_1TAg60IzxHhEqYjKE7Tz8qV9",
+  "STRIPE_PRICE_ID_15000_JPY": "price_1TAg6TIzxHhEqYjKddQbyf64",
+  "STRIPE_PRICE_ID_19000_JPY": "price_1TAg6oIzxHhEqYjKjZhSkrY9",
+  "STRIPE_PRICE_ID_23000_JPY": "price_1TAg7BIzxHhEqYjKyUjyVCVp",
+  "STRIPE_PRICE_ID_27000_JPY": "price_1TAg7YIzxHhEqYjK8Hny4hke",
+  "STRIPE_PRICE_ID_30000_JPY": "price_1TAg7vIzxHhEqYjKgEKHOTHh",
 
   "STRIPE_SUCCESS_URL": "https://example.com/success",
-"STRIPE_CANCEL_URL": "https://example.com/cancel",
+  "STRIPE_CANCEL_URL": "https://example.com/cancel",
 },
 
 	"kv_namespaces": [
