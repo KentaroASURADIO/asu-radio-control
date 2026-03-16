@@ -33,6 +33,34 @@ function arcIsoMs(line){
   return Number.isFinite(t) ? t : 0;
 }
 
+function hasRecentExternalAsuradioHit(windowMs = 120000){
+  const p = nginxAccessLogPath();
+  if (!fs.existsSync(p)) return false;
+
+  try {
+    const txt = fs.readFileSync(p, "utf8");
+    const lines = String(txt || "").split(/\r?\n/);
+    const now = Date.now();
+
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i];
+      if (!line) continue;
+      if (!line.includes('req="GET /asuradio ')) continue;
+      if (!(line.includes(' st=200 ') || line.includes(' st=206 '))) continue;
+
+      const cfip = arcPick(line, "cfip");
+      const tms = arcIsoMs(line);
+      if (!Number.isFinite(tms) || (now - tms) > windowMs) continue;
+
+      if (!isPrivateOrLocalIp(cfip)) {
+        return true;
+      }
+    }
+  } catch (_) {}
+
+  return false;
+}
+
 const { app, BrowserWindow, ipcMain } = require("electron");
 
 // ---- single instance (Electron native) ----
@@ -225,6 +253,69 @@ function arcIsoMs(line){
   return Number.isFinite(t) ? t : 0;
 }
 
+function isPrivateOrLocalIp(rawIp){
+  const ip0 = String(rawIp || "").trim().toLowerCase();
+  if (!ip0 || ip0 === "-" || ip0 === "unknown") return true;
+
+  const ip = ip0.replace(/^::ffff:/, "");
+
+  if (
+    ip === "127.0.0.1" ||
+    ip === "::1" ||
+    ip === "localhost"
+  ) {
+    return true;
+  }
+
+  if (
+    ip.startsWith("10.") ||
+    ip.startsWith("192.168.") ||
+    ip.startsWith("169.254.")
+  ) {
+    return true;
+  }
+
+  const m172 = ip.match(/^172\.(\d{1,3})\./);
+  if (m172) {
+    const n = Number(m172[1]);
+    if (n >= 16 && n <= 31) return true;
+  }
+
+  if (ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe80:")) {
+    return true;
+  }
+
+  return false;
+}
+
+function hasRecentExternalAsuradioHit(windowMs = 120000){
+  const p = nginxAccessLogPath();
+  if (!fs.existsSync(p)) return false;
+
+  try {
+    const txt = fs.readFileSync(p, "utf8");
+    const lines = String(txt || "").split(/\r?\n/);
+    const now = Date.now();
+
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i];
+      if (!line) continue;
+      if (!line.includes('req="GET /asuradio ')) continue;
+      if (!(line.includes(' st=200 ') || line.includes(' st=206 '))) continue;
+
+      const cfip = arcPick(line, "cfip");
+      const tms = arcIsoMs(line);
+      if (!Number.isFinite(tms) || (now - tms) > windowMs) continue;
+
+      if (!isPrivateOrLocalIp(cfip)) {
+        return true;
+      }
+    }
+  } catch (_) {}
+
+  return false;
+}
+
 // access.log 繧貞燕蝗櫁ｪｭ莠・ｽ咲ｽｮ縺九ｉ蠅怜・縺縺題ｪｭ縺ｿ縲・asuradio 謌仙粥(200/206)縺ｮ陦梧焚繧呈焚縺医ｋ
 function scanAsuradioAccessIncrement(){
   const p = nginxAccessLogPath();
@@ -331,6 +422,7 @@ let wdCooldownUntil = 0;
 const WD_INTERVAL_MS = 30_000;   // 30s
 const WD_TIMEOUT_MS  = 5_000;    // 5s
 const WD_COOLDOWN_MS = 5 * 60_000; // 5min
+const WD_BACKOFF_BASE_MS = 15_000; // 15s
 
 let iceRestartStreak = 0;
 let httpsRestartStreak = 0;
@@ -447,6 +539,36 @@ let lastNotifyHttpsAt = 0;
     });
   }
 
+  function getOk(url, timeoutMs = 900) {
+    return new Promise((resolve) => {
+      try {
+        const u = new URL(url);
+        const mod = u.protocol === "https:" ? require("https") : require("http");
+        const req = mod.request(
+          {
+            protocol: u.protocol,
+            hostname: u.hostname,
+            port: u.port,
+            path: u.pathname + u.search,
+            method: "GET",
+            timeout: timeoutMs,
+            rejectUnauthorized: false,
+          },
+          (res) => {
+            const code = res.statusCode || 0;
+            res.resume();
+            resolve(code === 200 || code === 206 || code === 302);
+          }
+        );
+        req.on("timeout", () => { try { req.destroy(); } catch (_) {} resolve(false); });
+        req.on("error", () => resolve(false));
+        req.end();
+      } catch (_) {
+        resolve(false);
+      }
+    });
+  }
+
   wdTimer = setInterval(async () => {
     if (inTick) return;
     inTick = true;
@@ -464,7 +586,7 @@ let lastNotifyHttpsAt = 0;
       const now = Date.now();
 
       // --- health check (HTTP) ---
-      const iceOk = await headOk(`http://127.0.0.1:${icePort}/status-json.xsl`, 900);      
+      const iceOk = await getOk(`http://127.0.0.1:${icePort}/status-json.xsl`, 900);      
       iceFail = iceOk ? 0 : (iceFail + 1);
 
       const httpsOk = await headOk(`https://127.0.0.1:${httpsPort}/healthz`, 900);
@@ -1852,13 +1974,17 @@ const cfgRes = loadConfig(userDataDir);
     const t = b.trial || (b.trial = {});
 
     // already started
-    if (t.startedAt && t.endsAt) {
-      return { ok: true, started: false, trialEndsAt: t.endsAt };
-    }
+if (t.startedAt && t.endsAt) {
+  return { ok: true, started: false, trialEndsAt: t.endsAt };
+}
 
-    // start trial
-    t.startedAt = isoNow();
-    t.endsAt = addDaysISO(t.startedAt, 30);
+if (!hasRecentExternalAsuradioHit()) {
+  return { ok: true, started: false, reason: "external_listener_not_confirmed" };
+}
+
+// start trial
+t.startedAt = isoNow();
+t.endsAt = addDaysISO(t.startedAt, 30);
 
     if (meta && meta.reason) {
       t.trigger = String(meta.reason);
@@ -2089,6 +2215,211 @@ ipcMain.handle("asu:claim-migration", async (_evt, args = {}) => {
       ok: true,
       stationId,
       billing: cfg.billing
+    };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+});
+
+ipcMain.handle("asu:backup-station", async () => {
+  try {
+    const os = require("os");
+    const userDataDir = app.getPath("userData");
+    const cfgRes = loadConfig(userDataDir);
+    const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
+
+    ensureStationIdentityInitialized(cfg);
+
+    const stationName =
+      String(cfg?.station?.name || cfg?.public?.stationName || "").trim() || "station";
+
+    const stationId =
+      String(cfg?.billing?.stationId || cfg?.station?.identity?.stationId || "").trim();
+
+    if (!stationId) {
+      return { ok: false, error: "missing stationId" };
+    }
+
+    const safeName = stationName
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_")
+      .replace(/\s+/g, "_")
+      .slice(0, 60) || "station";
+
+    const now = new Date();
+    const ts =
+      `${now.getFullYear()}` +
+      `${String(now.getMonth() + 1).padStart(2, "0")}` +
+      `${String(now.getDate()).padStart(2, "0")}` + "-" +
+      `${String(now.getHours()).padStart(2, "0")}` +
+      `${String(now.getMinutes()).padStart(2, "0")}` +
+      `${String(now.getSeconds()).padStart(2, "0")}`;
+
+    const desktopDir = path.join(os.homedir(), "Desktop");
+    const fileName = `ARC_BACKUP_${safeName}_${ts}.json`;
+    const outPath = path.join(desktopDir, fileName);
+
+    const backup = {
+      arcBackupVersion: 1,
+      createdAt: new Date().toISOString(),
+      app: {
+        name: "asu-radio-control"
+      },
+      station: {
+        name: String(cfg?.station?.name || "").trim(),
+        identity: {
+          stationId: String(cfg?.station?.identity?.stationId || "").trim(),
+          hostname: String(cfg?.station?.identity?.hostname || "").trim(),
+          tunnelId: String(cfg?.station?.identity?.tunnelId || "").trim()
+        }
+      },
+      billing: {
+        stationId: String(cfg?.billing?.stationId || "").trim(),
+        status: String(cfg?.billing?.status || "").trim(),
+        plan: String(cfg?.billing?.plan || "").trim(),
+        priceLockedJPY: Number(cfg?.billing?.priceLockedJPY || 0),
+        activatedAt: cfg?.billing?.activatedAt || null,
+        remoteUpdatedAt: cfg?.billing?.remoteUpdatedAt || null
+      },
+      public: {
+        baseUrl: String(cfg?.public?.baseUrl || "").trim(),
+        stationName: String(cfg?.public?.stationName || "").trim(),
+        slug: String(cfg?.public?.slug || "").trim()
+      },
+      stream: {
+  mount: String(cfg?.stream?.mount || "/asuradio").trim()
+},
+instructions: {
+  title: "ARC Station Backup File",
+  summary: "This file is used to restore your ARC station on a new PC.",
+  steps: [
+    "1. Install ARC on the new PC.",
+    "2. Open ARC.",
+    "3. Click RESTORE STATION.",
+    "4. Select this backup JSON file.",
+    "5. ARC will restore your station settings."
+  ],
+  transferOption: [
+    "If your old PC is still working, you can also use TRANSFER STATION for an easier move.",
+    "TRANSFER STATION is recommended when the old PC is available.",
+    "BACKUP RESTORE is recommended when the old PC is broken or unavailable."
+  ],
+  warning: [
+    "Keep this file in a safe place.",
+    "Do not edit this file manually unless instructed."
+  ]
+},
+meta: {
+  exportedFrom: "desktop-app",
+  purpose: "station-restore"
+}
+    };
+
+    fs.writeFileSync(outPath, JSON.stringify(backup, null, 2), "utf-8");
+require("electron").shell.showItemInFolder(outPath);
+
+return {
+      ok: true,
+      path: outPath,
+      fileName,
+      stationId
+    };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+});
+
+ipcMain.handle("asu:restore-station-from-backup", async () => {
+  try {
+    const { dialog } = require("electron");
+    const { savePublicConfig } = require("./config");
+    const os = require("os");
+
+    const userDataDir = app.getPath("userData");
+
+    const picked = await dialog.showOpenDialog({
+      title: "Restore Station from Backup File",
+      defaultPath: path.join(os.homedir(), "Desktop"),
+      properties: ["openFile"],
+      filters: [
+        { name: "ARC Backup JSON", extensions: ["json"] }
+      ]
+    });
+
+    if (picked.canceled || !picked.filePaths || !picked.filePaths[0]) {
+      return { ok: false, error: "restore canceled" };
+    }
+
+    const backupPath = picked.filePaths[0];
+    const raw = fs.readFileSync(backupPath, "utf8");
+    const backup = JSON.parse(raw);
+
+    if (!backup || Number(backup.arcBackupVersion || 0) < 1) {
+      return { ok: false, error: "invalid backup file" };
+    }
+
+    const cfgRes = loadConfig(userDataDir);
+    const current = (cfgRes && cfgRes.config && typeof cfgRes.config === "object")
+      ? cfgRes.config
+      : {};
+
+    const merged = {
+      ...current,
+      station: {
+        ...(current.station || {}),
+        ...(backup.station || {}),
+        identity: {
+          ...((current.station && current.station.identity) || {}),
+          ...((backup.station && backup.station.identity) || {})
+        }
+      },
+      billing: {
+        ...(current.billing || {}),
+        ...(backup.billing || {})
+      },
+      public: {
+        ...(current.public || {}),
+        ...(backup.public || {})
+      },
+      stream: {
+        ...(current.stream || {}),
+        ...(backup.stream || {})
+      }
+    };
+
+    ensureStationIdentityInitialized(merged);
+
+saveConfig(userDataDir, merged);
+savePublicConfig(userDataDir, merged);
+
+CURRENT_CONFIG = merged;
+
+const runtimeDir = getRuntimeDir();
+const { iceConf, ngxConf } = await renderConfigsIfNeeded(runtimeDir, merged);
+
+try {
+  ensureNginxHttps(ngxConf, runtimeDir, merged);
+} catch (_) {}
+
+try { stopAll(); } catch (_) {}
+
+startIcecast(runtimeDir, iceConf);
+startNginx(runtimeDir, ngxConf);
+
+const httpsPort =
+  (merged && merged.ports && merged.ports.preferred && merged.ports.preferred.nginxHttps) || 8443;
+
+try {
+  await waitHttpOk(`https://127.0.0.1:${httpsPort}/healthz`, 40, 250, 1200);
+} catch (_) {}
+
+try { await restartTunnelBestEffort(); } catch (_) {}
+
+return {
+
+      ok: true,
+      path: backupPath,
+      stationId: String(merged?.billing?.stationId || merged?.station?.identity?.stationId || "").trim(),
+      stationName: String(merged?.station?.name || merged?.public?.stationName || "").trim()
     };
   } catch (e) {
     return { ok: false, error: String(e?.message || e) };
