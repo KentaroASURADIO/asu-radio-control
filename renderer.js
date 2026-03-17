@@ -1321,6 +1321,16 @@ function getStationId(){
 
 async function getPublicListenUrl(){
   try {
+    if (window.asu && typeof window.asu.getTunnelState === "function") {
+      const st = await window.asu.getTunnelState();
+      const publicUrl = String(st?.publicUrl || "").trim().replace(/\/+$/, "");
+      if (publicUrl) {
+        return `${publicUrl}/listen.html`;
+      }
+    }
+  } catch (_) {}
+
+  try {
     if (window.asu && typeof window.asu.getStationIdentity === "function") {
       const r = await window.asu.getStationIdentity();
       const hostname = String(r?.identity?.hostname || "").trim();
@@ -1330,7 +1340,6 @@ async function getPublicListenUrl(){
     }
   } catch (_) {}
 
-  const stationId = getStationId();
   return `https://${location.hostname}/listen.html`;
 }
 
