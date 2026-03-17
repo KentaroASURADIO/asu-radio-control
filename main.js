@@ -1330,28 +1330,26 @@ DATA_DIR: toNginxPath(runtimeDir),
     );
   }
 
-    if (!fs.existsSync(ngxConf) || process.env.FORCE_REGEN === "1") {
-    // marketPriceJPY を adoptionCount から更新（Phase表）
-    try {
-      const b = appConfig.billing || (appConfig.billing = {});
-      b.marketPriceJPY = calcMarketPriceJPY(b.adoptionCount);
-    } catch (_) {}
+// nginx.conf は常にテンプレートから再生成する
+try {
+  const b = appConfig.billing || (appConfig.billing = {});
+  b.marketPriceJPY = calcMarketPriceJPY(b.adoptionCount);
+} catch (_) {}
 
-      writeFromTemplate(
-      resPath("templates", "nginx", "nginx.conf"),
-      ngxConf,
-      {
-        publicGateEnabled: shouldBlockPublic(appConfig),
-        DATA_DIR: toNginxPath(runtimeDir),
-        ICECAST_PORT: 8000,
-        NGINX_HTTP_PORT: 8080,
-        NGINX_HTTPS_PORT: 8443,
-                SSL_CERT: toNginxPath(path.join(runtimeDir, "ssl", "dev.crt")),
-        SSL_KEY:  toNginxPath(path.join(runtimeDir, "ssl", "dev.key")),
-        NGINX_HTML_DIR: toNginxPath(path.join(runtimeDir, "nginx", "html")),
-      }
-    );
+writeFromTemplate(
+  resPath("templates", "nginx", "nginx.conf"),
+  ngxConf,
+  {
+    publicGateEnabled: shouldBlockPublic(appConfig),
+    DATA_DIR: toNginxPath(runtimeDir),
+    ICECAST_PORT: 8000,
+    NGINX_HTTP_PORT: 8080,
+    NGINX_HTTPS_PORT: 8443,
+    SSL_CERT: toNginxPath(path.join(runtimeDir, "ssl", "dev.crt")),
+    SSL_KEY:  toNginxPath(path.join(runtimeDir, "ssl", "dev.key")),
+    NGINX_HTML_DIR: toNginxPath(path.join(runtimeDir, "nginx", "html")),
   }
+);
 
   writeFromTemplate(
     listenTpl,
