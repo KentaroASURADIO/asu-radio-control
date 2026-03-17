@@ -405,7 +405,10 @@ function isSetupCompleted(){
     n
       ? (("value" in n) ? String(n.value || "").trim() : String(n.textContent || "").trim())
       : "";
-  return !!v && v !== "< Your STATION NAME >";
+
+  const stationNameDone = !!v && v !== "< Your STATION NAME >";
+
+  return !!(__setupDownloadStarted && __setupSourceConnected && stationNameDone);
 }
 
 function setArcUiLocked(locked){
@@ -503,10 +506,16 @@ if (btnButtDownload) {
       const url = await window.asu.getButtInstallerUrl();
       if (!url) throw new Error("BUTT installer URL not found");
       await window.asu.openExternal(url);
-      setupMarkDownloadStarted();
     } catch (e) {
       console.error("[BUTT] installer open failed:", e);
     }
+  });
+}
+
+const btnButtDownloadOk = el("btnButtDownloadOk");
+if (btnButtDownloadOk) {
+  btnButtDownloadOk.addEventListener("click", () => {
+    setupMarkDownloadStarted();
   });
 }
 
@@ -518,6 +527,12 @@ if (btnSaveStationName) {
 
     const stationName = String(setupInput?.value || "").trim();
     if (!stationName) return;
+
+    const invalidForUrl = /[\\/:*?"<>|#%&{}~]/;
+    if (invalidForUrl.test(stationName)) {
+      window.alert('STATION NAME contains characters that cannot be used in URL.\n\nDo not use: \\ / : * ? " < > | # % & { } ~');
+      return;
+    }
 
     try { localStorage.setItem("asu.stationName", stationName); } catch (_) {}
 
