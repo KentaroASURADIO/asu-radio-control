@@ -110,10 +110,10 @@ const tunnelId = readTunnelIdFromAppConfig();
 
 function ensureDnsRoute(cloudflared) {
   try {
-    const { tunnelId, label } = readTunnelRuntimeInfo();
-    if (!cloudflared || !tunnelId || !label) return;
+    const { tunnelId, hostname } = readTunnelRuntimeInfo();
+    if (!cloudflared || !tunnelId || !hostname) return;
 
-    const r = spawn(cloudflared, ["tunnel", "route", "dns", tunnelId, label], {
+    const r = spawn(cloudflared, ["tunnel", "route", "dns", tunnelId, hostname], {
       cwd: getTunnelRuntimeDir(),
       stdio: ["ignore", "pipe", "pipe"],
     });
