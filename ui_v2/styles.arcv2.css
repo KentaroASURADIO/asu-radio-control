@@ -1329,15 +1329,18 @@ button:active{
 .arc-ui-locked .arc-left-hud,
 .arc-ui-locked .arc-main-stage,
 .arc-ui-locked .arc-footer{
-  opacity: 0.38;
   pointer-events: none;
-  filter: grayscale(0.15);
+  filter: blur(3px) grayscale(0.35) brightness(0.68);
+  opacity: 0.72;
+  user-select: none;
 }
 
 .arc-ui-locked .arc-header-right{
   opacity: 1;
   pointer-events: auto;
   filter: none;
+  position: relative;
+  z-index: 20;
 }
 
 .arc-qr-box.arc-qr-box--blink{
@@ -1357,4 +1360,7 @@ button:active{
     box-shadow: 0 0 0 0 rgba(156,255,0,0.10), 0 0 0 1px rgba(156,255,0,0.20);
     transform: translateY(0);
   }
+}
+.arc-ui-locked #btnOpenSetup{
+  animation: arcSetupBlink 1.05s ease-in-out infinite;
 }
