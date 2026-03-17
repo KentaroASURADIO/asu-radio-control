@@ -125,7 +125,7 @@ function ensureDnsRoute(cloudflared) {
     if (r.stderr) r.stderr.on("data", d => { err += d.toString(); });
 
     r.on("exit", (code) => {
-      console.log("[tunnel_manager] route dns exit", { code, tunnelId, label, out, err });
+      console.log("[tunnel_manager] route dns exit", { code, tunnelId, hostname, out, err });
     });
   } catch (e) {
     console.log("[tunnel_manager] route dns error", String(e && e.message ? e.message : e));
