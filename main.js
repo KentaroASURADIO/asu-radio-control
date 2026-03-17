@@ -2427,7 +2427,8 @@ if (hostnameSource) {
   syncTunnelHostnameToRuntimeConfig(userDataDir, merged.station.identity.hostname);
 }
 
-saveConfig(userDataDir, merged);
+    saveConfig(userDataDir, merged);
+    await restartTunnelBestEffort();
 
     savePublicConfig(userDataDir, merged);
 
