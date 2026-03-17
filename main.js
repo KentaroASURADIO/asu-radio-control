@@ -2269,8 +2269,10 @@ ipcMain.handle("asu:get-billing-status", async (_evt, args={}) => {
     const stationId = args.stationId || CURRENT_CONFIG?.billing?.stationId;
     if(!stationId) return { ok:false, error:"stationId missing" };
 
+    const deviceId = CURRENT_CONFIG?.device?.deviceId || "";
+
     const base = (CURRENT_CONFIG?.billing?.endpointBase || "https://arc-billing-worker.arc-billing.workers.dev").replace(/\/+$/,"");
-    const url = `${base}/api/status?stationId=${encodeURIComponent(stationId)}`;
+    const url = `${base}/api/status?stationId=${encodeURIComponent(stationId)}&deviceId=${encodeURIComponent(deviceId)}`;
 
     const r = await fetch(url, { method:"GET" });
     const j = await r.json().catch(()=>null);

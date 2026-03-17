@@ -152,6 +152,7 @@ cancel_url: cancelUrl || env.STRIPE_CANCEL_URL,
 async function handleStatus(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const stationId = url.searchParams.get("stationId");
+  const deviceId = String(url.searchParams.get("deviceId") || "").trim();
   if (!stationId) return json({ ok: false, error: "stationId required" }, 400);
 
   const key = `station:${stationId}`;
@@ -165,6 +166,20 @@ async function handleStatus(req: Request, env: Env): Promise<Response> {
   try {
     data = JSON.parse(raw);
   } catch (_) {}
+
+  const savedDeviceId = String(data?.deviceId || "").trim();
+
+  if (savedDeviceId && deviceId && savedDeviceId !== deviceId) {
+    return json({
+      ok: true,
+      stationId,
+      status: "blocked",
+      reason: "device_mismatch",
+      plan: data?.plan || null,
+      priceLockedJPY: data?.priceLockedJPY || null,
+      updatedAt: data?.updatedAt || null,
+    }, 200);
+  }
 
   return json({
     ok: true,
@@ -254,15 +269,27 @@ async function handleMigrationClaim(req: Request, env: Env): Promise<Response> {
 
   const billing = await getStationBilling(env, stationId);
 
+  const nextBilling = {
+    ...billing,
+    deviceId: newDeviceId,
+    migratedAt: new Date().toISOString(),
+    migratedFromDeviceId: String(data?.oldDeviceId || ""),
+    updatedAt: new Date().toISOString(),
+  };
+
+  await env.BILLING_KV.put(
+    `station:${stationId}`,
+    JSON.stringify(nextBilling)
+  );
+
   await env.BILLING_KV.delete(key);
 
   return json({
     ok: true,
     stationId,
-    billing
-  });
+    billing: nextBilling
+  });  
 }
-
 async function handleWebhook(req: Request, env: Env): Promise<Response> {
   if (req.method === "OPTIONS") return text("ok");
   if (req.method !== "POST") return text("Method Not Allowed", 405);

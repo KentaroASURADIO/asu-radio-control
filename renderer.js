@@ -1757,6 +1757,14 @@ setTimeout(() => {
   transferBtn.disabled = false;
 }, 1200);
 
+      window.alert(
+        "Transfer Station\n\n" +
+        "Station ID: " + stationId + "\n" +
+        "Device ID: " + deviceId + "\n\n" +
+        "Migration Key:\n" + key + "\n\n" +
+        "(Copied to clipboard)"
+      );
+
     } catch (e) {
       window.alert("Transfer Station failed: " + String(e?.message || e));
     }
