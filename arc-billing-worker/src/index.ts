@@ -83,6 +83,37 @@ async function markActive(
   return payload;
 }
 
+async function putMigrationDraft(
+  env: Env,
+  stationId: string,
+  migrationKey: string,
+  oldDeviceId: string
+) {
+  const key = `migration:${migrationKey}`;
+  const payload = {
+    stationId,
+    oldDeviceId,
+    createdAt: new Date().toISOString(),
+  };
+  await env.BILLING_KV.put(key, JSON.stringify(payload), {
+    expirationTtl: 60 * 60 * 24,
+  });
+  return payload;
+}
+
+async function getStationBilling(env: Env, stationId: string) {
+  const key = `station:${stationId}`;
+  const raw = await env.BILLING_KV.get(key);
+  if (!raw) {
+    return { status: "trial" };
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return { status: "trial" };
+  }
+}
+
 async function handleCheckout(req: Request, env: Env): Promise<Response> {
   if (req.method === "OPTIONS") return text("ok");
   if (req.method !== "POST") return text("Method Not Allowed", 405);
@@ -126,21 +157,110 @@ async function handleStatus(req: Request, env: Env): Promise<Response> {
   const key = `station:${stationId}`;
   const raw = await env.BILLING_KV.get(key);
 
-if (!raw) {
-  // not registered yet -> treat as trial
-  return json({ ok: true, stationId, status: "trial" }, 200);
-}
+  if (!raw) {
+    return json({ ok: true, stationId, status: "trial" }, 200);
+  }
 
   let data: any = null;
-  try { data = JSON.parse(raw); } catch (_) {}
+  try {
+    data = JSON.parse(raw);
+  } catch (_) {}
+
   return json({
-  ok: true,
-  stationId,
-  status: data?.status || "trial",
-  plan: data?.plan || null,
-  priceLockedJPY: data?.priceLockedJPY || null,
-  updatedAt: data?.updatedAt || null,
-}, 200);
+    ok: true,
+    stationId,
+    status: data?.status || "trial",
+    plan: data?.plan || null,
+    priceLockedJPY: data?.priceLockedJPY || null,
+    updatedAt: data?.updatedAt || null,
+  }, 200);
+}
+
+async function handleMigrationCreate(req: Request, env: Env): Promise<Response> {
+  if (req.method !== "POST") return text("Method Not Allowed", 405);
+
+  const body = await req.json().catch(() => null) as any;
+
+  const stationId = String(body?.stationId || "").trim();
+  const deviceId = String(body?.deviceId || "").trim();
+
+  if (!stationId) {
+    return json({ ok: false, error: "stationId required" }, 400);
+  }
+
+  if (!deviceId) {
+    return json({ ok: false, error: "deviceId required" }, 400);
+  }
+
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  function block(n: number) {
+    let s = "";
+    for (let i = 0; i < n; i++) {
+      s += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return s;
+  }
+
+  const migrationKey = `ARC-${block(4)}-${block(4)}-${block(4)}`;
+
+  await putMigrationDraft(env, stationId, migrationKey, deviceId);
+
+  return json({
+    ok: true,
+    key: migrationKey
+  });
+}
+
+async function handleMigrationClaim(req: Request, env: Env): Promise<Response> {
+  if (req.method !== "POST") return text("Method Not Allowed", 405);
+
+  const body = await req.json().catch(() => null) as any;
+
+  const stationId = String(body?.stationId || "").trim();
+  const migrationKey = String(body?.migrationKey || "").trim();
+  const newDeviceId = String(body?.newDeviceId || "").trim();
+
+  if (!stationId) {
+    return json({ ok: false, error: "stationId required" }, 400);
+  }
+
+  if (!migrationKey) {
+    return json({ ok: false, error: "migrationKey required" }, 400);
+  }
+
+  if (!newDeviceId) {
+    return json({ ok: false, error: "newDeviceId required" }, 400);
+  }
+
+  const key = `migration:${migrationKey}`;
+  const raw = await env.BILLING_KV.get(key);
+
+  if (!raw) {
+    return json({ ok: false, error: "invalid migrationKey" }, 400);
+  }
+
+  let data: any = null;
+
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return json({ ok: false, error: "corrupt migration data" }, 400);
+  }
+
+  if (String(data.stationId) !== stationId) {
+    return json({ ok: false, error: "station mismatch" }, 400);
+  }
+
+  const billing = await getStationBilling(env, stationId);
+
+  await env.BILLING_KV.delete(key);
+
+  return json({
+    ok: true,
+    stationId,
+    billing
+  });
 }
 
 async function handleWebhook(req: Request, env: Env): Promise<Response> {
@@ -197,11 +317,12 @@ export default {
 
     if (req.method === "OPTIONS") return text("ok");
 
-    if (url.pathname === "/healthz") return text("OK");
-    if (url.pathname === "/api/checkout") return handleCheckout(req, env);
-    if (url.pathname === "/api/status") return handleStatus(req, env);
-    if (url.pathname === "/api/webhook") return handleWebhook(req, env);
-
-    return text("Not Found", 404);
+if (url.pathname === "/healthz") return text("OK");
+if (url.pathname === "/api/checkout") return handleCheckout(req, env);
+if (url.pathname === "/api/status") return handleStatus(req, env);
+if (url.pathname === "/api/migration/create") return handleMigrationCreate(req, env);
+if (url.pathname === "/api/migration/claim") return handleMigrationClaim(req, env);
+if (url.pathname === "/api/webhook") return handleWebhook(req, env);
+return text("Not Found", 404);
   },
 };
