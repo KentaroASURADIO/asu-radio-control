@@ -1789,13 +1789,7 @@ if (restoreBtn && !restoreBtn.dataset.bound) {
       restoreInput.style.pointerEvents = "auto";
       restoreInput.tabIndex = 0;
 
-      setTimeout(() => {
-        try { window.focus(); } catch (_) {}
-        try { restoreBtn.focus(); } catch (_) {}
-      }, 0);
-
       requestAnimationFrame(() => {
-        try { window.focus(); } catch (_) {}
         try {
           restoreInput.focus();
           restoreInput.click();
@@ -1804,7 +1798,6 @@ if (restoreBtn && !restoreBtn.dataset.bound) {
       });
 
       setTimeout(() => {
-        try { window.focus(); } catch (_) {}
         try {
           restoreInput.focus();
           restoreInput.click();
