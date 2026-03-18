@@ -403,8 +403,21 @@ async function isSetupCompleted(){
   try {
     if (window.asu && typeof window.asu.getConfig === "function") {
       const cfg = await window.asu.getConfig();
-      const done = !!(cfg && cfg.onboarding && cfg.onboarding.setupCompleted === true);
-      if (done) return true;
+
+      const onboardingDone = !!(cfg && cfg.onboarding && cfg.onboarding.setupCompleted === true);
+      if (onboardingDone) return true;
+
+      const stationName =
+        String(cfg?.public?.stationName || cfg?.station?.name || "").trim();
+
+      const stationId =
+        String(cfg?.station?.identity?.stationId || "").trim();
+
+      const hostname =
+        String(cfg?.station?.identity?.hostname || "").trim();
+
+      // 既存局情報が残っている個体は「初回」ではない
+      if (stationName || stationId || hostname) return true;
     }
   } catch (_) {}
 
@@ -1331,21 +1344,21 @@ function getStationId(){
 
 async function getPublicListenUrl(){
   try {
-    if (window.asu && typeof window.asu.getTunnelState === "function") {
-      const st = await window.asu.getTunnelState();
-      const publicUrl = String(st?.publicUrl || "").trim().replace(/\/+$/, "");
-      if (publicUrl) {
-        return `${publicUrl}/listen.html`;
-      }
-    }
-  } catch (_) {}
-
-  try {
     if (window.asu && typeof window.asu.getStationIdentity === "function") {
       const r = await window.asu.getStationIdentity();
       const hostname = String(r?.identity?.hostname || "").trim();
       if (r?.ok && hostname) {
         return `https://${hostname}/listen.html`;
+      }
+    }
+  } catch (_) {}
+
+  try {
+    if (window.asu && typeof window.asu.getTunnelState === "function") {
+      const st = await window.asu.getTunnelState();
+      const publicUrl = String(st?.publicUrl || "").trim().replace(/\/+$/, "");
+      if (publicUrl) {
+        return `${publicUrl}/listen.html`;
       }
     }
   } catch (_) {}

@@ -164,6 +164,8 @@ if (!fs.existsSync(cfg)) {
     return { ok: false, error: `config.yml not found: ${cfg}` };
   }
 
+    const tunnelId = readTunnelIdFromAppConfig();
+
   const child = spawn(
     cloudflared,
     [
@@ -171,8 +173,9 @@ if (!fs.existsSync(cfg)) {
       "--config",
       cfg,
       "run",
-      "asuradiocontrol",
+      tunnelId,
     ],
+
     {
       cwd: getTunnelRuntimeDir(),
       stdio: ["ignore", "pipe", "pipe"],
