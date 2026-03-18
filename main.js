@@ -1,4 +1,4 @@
-﻿const tunnelManager = require("./tunnel_manager");
+const tunnelManager = require("./tunnel_manager");
 let CURRENT_CONFIG = null;
 
 const http = require("http");
@@ -98,7 +98,7 @@ function appendBootLog(line) {
 const { spawn } = require("child_process");
 const axios = require("axios");
 const keytar = require("keytar");
-// 笘・secrets (Icecast passwords)
+// ☁Esecrets (Icecast passwords)
 const SECRET_SERVICE = "AsuRadioControl";
 
 function genPassword(len = 20) {
@@ -116,7 +116,7 @@ async function getOrCreateSecret(accountKey) {
     await keytar.setPassword(SECRET_SERVICE, accountKey, p);
     return p;
   } catch (e) {
-    // keytar荳榊庄縺ｧ繧ょ虚菴懊・豁｢繧√↑縺・ｼ医◆縺縺怜・襍ｷ蜍輔〒螟峨ｏ繧具ｼ・
+    // keytar不可でも動作�E止めなぁE��ただし�E起動で変わる！E
     return genPassword(20);
   }
 }
@@ -233,7 +233,7 @@ function ymdLocal(d=new Date()){
   return `${yyyy}-${mm}-${dd}`;
 }
 
-// 笘・ｻ雁屓遒ｺ螳夲ｼ嗷untime/logs/access.log
+// ☁E��回確定：runtime/logs/access.log
 function nginxAccessLogPath(){
   const runtimeDir = getRuntimeDir();
   return path.join(runtimeDir, "nginx", "logs", "stream_access.log");
@@ -316,7 +316,7 @@ function hasRecentExternalAsuradioHit(windowMs = 120000){
   return false;
 }
 
-// access.log 繧貞燕蝗櫁ｪｭ莠・ｽ咲ｽｮ縺九ｉ蠅怜・縺縺題ｪｭ縺ｿ縲・asuradio 謌仙粥(200/206)縺ｮ陦梧焚繧呈焚縺医ｋ
+// access.log を前回読亁E��置から増�Eだけ読み、Easuradio 成功(200/206)の行数を数える
 function scanAsuradioAccessIncrement(){
   const p = nginxAccessLogPath();
   if(!fs.existsSync(p)) return 0;
@@ -324,7 +324,7 @@ function scanAsuradioAccessIncrement(){
   const st = readTotalAccessState();
   const size = fs.statSync(p).size;
 
-  // log truncate/rotate 蟇ｾ遲・
+  // log truncate/rotate 対筁E
   let start = Number(st.lastByte || 0);
   if(!Number.isFinite(start) || start < 0) start = 0;
   if(size < start) start = 0;
@@ -339,19 +339,19 @@ function scanAsuradioAccessIncrement(){
 let inc = 0;
 const lines = txt.split("\n");
 
-// 30遘剃ｸｸ繧・ｼ亥酔荳遶ｯ譛ｫ縺ｮ騾｣謇難ｼ・Phone2譛ｬ蜷ｸ蜿趣ｼ・
+// 30秒丸めE��同一端末の連打！EPhone2本吸収！E
 const WINDOW_MS = 30_000;
 
-// state縺ｫ lastSeen 繧呈戟縺溘○繧具ｼ域ｰｸ邯壼喧縺輔ｌ繧句燕謠撰ｼ・
+// stateに lastSeen を持たせる（永続化される前提！E
 if(!st.lastSeen || typeof st.lastSeen !== "object") st.lastSeen = {};
 
 for(const line of lines){
 
-  // arc_stream蠖｢蠑・ st=200 req="GET /asuradio HTTP/1.1"
+  // arc_stream形弁E st=200 req="GET /asuradio HTTP/1.1"
   if(!line.includes('req="GET /asuradio ')) continue;
   if(!(line.includes(' st=200 ') || line.includes(' st=206 '))) continue;
 
-  const cfip = arcPick(line, "cfip"); // 螳溘け繝ｩ繧､繧｢繝ｳ繝・P・医≠縺ｪ縺溘・繝ｭ繧ｰ縺ｧ蜿悶ｌ縺ｦ繧具ｼ・
+  const cfip = arcPick(line, "cfip"); // 実クライアンチEP�E�あなた�Eログで取れてる！E
   const ua   = arcPick(line, "ua");
   const key  = String(cfip || "-") + "|" + String(ua || "-");
 
@@ -364,7 +364,7 @@ for(const line of lines){
   inc++;
 }
 
-    // 隱ｭ莠・ｽ咲ｽｮ譖ｴ譁ｰ・亥ｷｨ螟ｧ繝ｭ繧ｰ蜀崎ｵｰ譟ｻ繧帝亟縺撰ｼ・
+    // 読亁E��置更新�E�巨大ログ再走査を防ぐ！E
     st.lastByte = size;
     writeTotalAccessState(st);
 
@@ -374,7 +374,7 @@ for(const line of lines){
   }
 }
 
-// 譌･荳ｭ・嗔ending 縺ｫ雋ｯ繧√ｋ・・I縺ｯ dailyTotal 縺縺代ｒ隕九ｋ・・
+// 日中�E�pending に貯める�E�EIは dailyTotal だけを見る�E�E
 function bumpPendingTotalAccess(){
   const inc = scanAsuradioAccessIncrement();
   if(!inc) return;
@@ -384,15 +384,15 @@ function bumpPendingTotalAccess(){
   writeTotalAccessState(st);
 }
 
-// 00:00・嗔ending 繧・total 縺ｫ遒ｺ螳壼渚譏・・譌･1蝗槭□縺托ｼ・
+// 00:00�E�pending めEtotal に確定反映�E�E日1回だけ！E
 function finalizeDailyTotalAccess(){
-  // 逶ｴ蜑阪・蠅怜・繧よ鏡縺・
+  // 直前�E増�Eも拾ぁE
   bumpPendingTotalAccess();
 
   const st = readTotalAccessState();
   const today = ymdLocal(new Date());
 
-  // 縺吶〒縺ｫ莉頑律縺ｮ遒ｺ螳壹′貂医ｓ縺ｧ縺・ｌ縺ｰ菴輔ｂ縺励↑縺・
+  // すでに今日の確定が済んでぁE��ば何もしなぁE
   if (st.dailyDate === today) return;
 
   st.total = Number(st.total || 0) + Number(st.pending || 0);
@@ -404,7 +404,7 @@ function finalizeDailyTotalAccess(){
 function scheduleDailyTotalAccessUpdate(){
   const now = new Date();
   const next = new Date(now);
-  // 谺｡縺ｮ 00:00・・莉頑律縺ｮ24:00・・
+  // 次の 00:00�E�E今日の24:00�E�E
   next.setHours(24,0,0,0);
   const ms = next.getTime() - now.getTime();
 
@@ -430,8 +430,8 @@ let httpsRestartStreak = 0;
 let lastNotifyIceAt = 0;
 let lastNotifyHttpsAt = 0;
 
-const MAX_BACKOFF_MS = 5 * 60 * 1000;     // 譛螟ｧ5蛻・
-const NOTIFY_GAP_MS  = 60 * 1000;         // 騾夂衍縺ｯ譛遏ｭ縺ｧ繧・0遘偵↓1蝗・
+const MAX_BACKOFF_MS = 5 * 60 * 1000;     // 最大5刁E
+const NOTIFY_GAP_MS  = 60 * 1000;         // 通知は最短でめE0秒に1囁E
 
 function terminateChild(child) {
   if (!child) return;
@@ -451,13 +451,13 @@ function probeStreamOnce(url, timeoutMs) {
         port: u.port,
         path: u.pathname + (u.search || ""),
         method: "GET",
-        headers: { Range: "bytes=0-0" }, // 蜈磯ｭ1繝舌う繝医〒蜊ｳ蛻､螳壹ｒ迢吶≧
-        rejectUnauthorized: false, // curl -k 逶ｸ蠖難ｼ医Ο繝ｼ繧ｫ繝ｫ閾ｪ蟾ｱ鄂ｲ蜷榊ｯｾ遲厄ｼ・
+        headers: { Range: "bytes=0-0" }, // 先頭1バイトで即判定を狙う
+        rejectUnauthorized: false, // curl -k 相当（ローカル自己署名対策！E
       },
       (res) => {
         const code = res.statusCode || 0;
 
-        // 200/206 繧呈・蜉滓桶縺・ｼ医せ繝医Μ繝ｼ繝縺ｯ206縺ｫ縺ｪ繧翫′縺｡・・
+        // 200/206 を�E功扱ぁE��ストリームは206になりがち�E�E
         if (code === 200 || code === 206) {
           let done = false;
           res.once("data", () => {
@@ -468,7 +468,7 @@ function probeStreamOnce(url, timeoutMs) {
             resolve({ ok: true, code });
           });
 
-          // 繝・・繧ｿ縺梧擂縺ｪ縺・ｴ蜷医ｂ縺ゅｋ縺ｮ縺ｧ菫晞匱
+          // チE�Eタが来なぁE��合もあるので保険
           res.once("end", () => resolve({ ok: true, code }));
           return;
         }
@@ -496,7 +496,7 @@ async function restartTunnelBestEffort() {
 }
 
 function startWatchdog(runtimeDir, iceConf, ngxConf) {
-  if (wdTimer) return; // 莠碁㍾襍ｷ蜍暮亟豁｢
+  if (wdTimer) return; // 二重起動防止
   console.log("[watchdog] start");
 
   let inTick = false;
@@ -505,8 +505,8 @@ function startWatchdog(runtimeDir, iceConf, ngxConf) {
 let lastNotifyIceAt = 0;
 let lastNotifyHttpsAt = 0;
 
-  const FAIL_THRESHOLD = 2;      // 2蝗樣｣邯壹〒螟ｱ謨励＠縺溘ｉ蠕ｩ譌ｧ蜍穂ｽ・
-  const COOLDOWN_MS = 10_000;    // 蜀崎ｵｷ蜍募ｾ後＠縺ｰ繧峨￥隗ｦ繧峨↑縺・
+  const FAIL_THRESHOLD = 2;      // 2回連続で失敗したら復旧動佁E
+  const COOLDOWN_MS = 10_000;    // 再起動後しばらく触らなぁE
 
   function headOk(url, timeoutMs = 900) {
     return new Promise((resolve) => {
@@ -521,11 +521,11 @@ let lastNotifyHttpsAt = 0;
             path: u.pathname + u.search,
             method: "HEAD",
             timeout: timeoutMs,
-            rejectUnauthorized: false, // https://127.0.0.1 逕ｨ
+            rejectUnauthorized: false, // https://127.0.0.1 用
           },
           (res) => {
             const code = res.statusCode || 0;
-            // Icecast縺ｯ 200/206 縺梧ｭ｣蟶ｸ蝓溘”ealthz 縺ｯ 200
+            // Icecastは 200/206 が正常域、healthz は 200
             res.resume();
             resolve(code === 200 || code === 206 || code === 302);
           }
@@ -582,7 +582,7 @@ let lastNotifyHttpsAt = 0;
       const icePort   = ports.icecast    || 8000;
       const httpsPort = ports.nginxHttps || 8443;
 
-      // cooldown荳ｭ縺ｯ窶懆ｦｳ貂ｬ縺縺鯛昴＠縺ｦ邨ゅｏ繧・
+      // cooldown中は“観測だけ”して終わめE
       const now = Date.now();
 
       // --- health check (HTTP) ---
@@ -661,7 +661,7 @@ if (
 }
 
 function resPath(...p) {
-  // 髢狗匱荳ｭ: 繝励Ο繧ｸ繧ｧ繧ｯ繝育峩荳・/ 繝代ャ繧ｱ繝ｼ繧ｸ蠕・ resources/
+  // 開発中: プロジェクト直丁E/ パッケージ征E resources/
   const base = app.isPackaged ? process.resourcesPath : __dirname;
   return path.join(base, ...p);
 }
@@ -731,8 +731,8 @@ async function checkIcecast(host = "127.0.0.1", port = 8000) {
 }
 
 async function checkNginxStream(host = "127.0.0.1", port = 8080) {
-  // NOTE: 繧ｹ繝医Μ繝ｼ繝(/asuradio)繧偵・繝ｫ繧ｹ繝√ぉ繝・け縺ｫ菴ｿ縺・→謗･邯壽焚繧帝｣溘＞貎ｰ縺吶・
-  //       Nginx縺ｮ逕溷ｭ倥・霆ｽ驥上↑ /healthz 縺ｧ遒ｺ隱阪☆繧九・
+  // NOTE: ストリーム(/asuradio)を�EルスチェチE��に使ぁE��接続数を食い潰す、E
+  //       Nginxの生存�E軽量な /healthz で確認する、E
   const url = `http://${host}:${port}/healthz`;
   try {
     const r = await httpGetText(url, 800);
@@ -768,7 +768,7 @@ function killProcessGroup(pid, signal = "SIGTERM") {
 // =========================
 
 function getRuntimeDir() {
-  // userData驟堺ｸ九↓螻暮幕縺励※蜍輔°縺呻ｼ域嶌縺崎ｾｼ縺ｿOK & 螳牙ｮ夲ｼ・
+  // userData配下に展開して動かす（書き込みOK & 安定！E
   const base = path.join(app.getPath("userData"), "runtime");
   ensureDir(base);
   ensureDir(path.join(base, "logs"));
@@ -795,7 +795,7 @@ function acquireLockOrExit() {
   const lockPath = getLockPath();
   const me = { pid: process.pid, startedAt: Date.now() };
 
-  // 譌｢蟄倥Ο繝・け縺後≠繧後・繝√ぉ繝・け
+  // 既存ロチE��があれ�EチェチE��
   if (fs.existsSync(lockPath)) {
     try {
       const old = JSON.parse(fs.readFileSync(lockPath, "utf-8"));
@@ -812,7 +812,7 @@ function acquireLockOrExit() {
     }
   }
 
-  // 蜴溷ｭ千噪縺ｫ菴懊ｋ・・x・・
+  // 原子的に作る�E�Ex�E�E
   try {
     const fd = fs.openSync(lockPath, "wx");
     fs.writeFileSync(fd, JSON.stringify(me, null, 2));
@@ -890,10 +890,6 @@ function copyBundledBinariesIfNeeded(runtimeDir) {
   copyDirRecursiveIfMissing(bundledNginxDir, outNginxDir);
   copyDirRecursiveOverwrite(bundledIceDir, outIceDir);
   copyDirRecursiveOverwrite(bundledSslDir, outSslDir);
-
-  if (fs.existsSync(bundledTunnelDir)) {
-  copyDirRecursiveIfMissing(bundledTunnelDir, outTunnelDir);
-}
 
   const srcWeb = resPath("templates", "icecast", "web");
   const srcAdmin = resPath("templates", "icecast", "admin");
@@ -1117,7 +1113,7 @@ if (needsInitialBaseline) {
   };
 }
 
-// truncate 対策
+// truncate �΍�
 if (offset > stat.size){
   offset = 0;
   a.nginxAccess.recentSessions = {};
@@ -1192,7 +1188,7 @@ function shouldBlockPublic(cfg){
   }
   if (isTrialActive(cfg.billing)) return false;
 
-  // trial終了後：active 以外はブロック
+  // trial�I����Factive �ȊO�̓u���b�N
   return (cfg.billing?.status !== "active");
 }
 
@@ -1239,7 +1235,10 @@ function ensureStationIdentityInitialized(cfg){
     cfg.station.identity.tunnelId = "";
     changed = true;
   }
-
+  if (typeof cfg.station.identity.tunnelToken !== "string") {
+    cfg.station.identity.tunnelToken = "";
+    changed = true;
+  }
   return changed;
 }
 
@@ -1309,7 +1308,7 @@ const iceConf = path.join(runtimeDir, "icecast", "icecast.xml");
   const resolvedStationName = publicCfg?.public?.stationName || appConfig?.station?.name || "AsuRadio";
 
   if (!fs.existsSync(iceConf) || process.env.FORCE_REGEN === "1") {
-    // 笘・蛻晏屓縺縺醍函謌・竊・莉･蠕悟崋螳夲ｼ・eytar・・
+    // ☁E初回だけ生戁EↁE以後固定！Eeytar�E�E
     const srcPass = await getOrCreateSecret("icecast_source_password");
     const relayPass = await getOrCreateSecret("icecast_relay_password");
     const adminPass = await getOrCreateSecret("icecast_admin_password");
@@ -1322,15 +1321,15 @@ DATA_DIR: toNginxPath(runtimeDir),
         ICECAST_PORT: 8000,
         HOSTNAME: "127.0.0.1",
         SOURCE_USER: "source",
-        SOURCE_PASSWORD: srcPass,   // 笘・
-        RELAY_PASSWORD: relayPass,  // 笘・
+        SOURCE_PASSWORD: srcPass,   // ☁E
+        RELAY_PASSWORD: relayPass,  // ☁E
         ADMIN_USER: "admin",
-        ADMIN_PASSWORD: adminPass,  // 笘・
+        ADMIN_PASSWORD: adminPass,  // ☁E
       }
     );
   }
 
-// nginx.conf は常にテンプレートから再生成する
+// nginx.conf �͏�Ƀe���v���[�g����Đ�������
 try {
   const b = appConfig.billing || (appConfig.billing = {});
   b.marketPriceJPY = calcMarketPriceJPY(b.adoptionCount);
@@ -1358,6 +1357,23 @@ writeFromTemplate(
 stationName: resolvedStationName,
     }
   );
+
+  const tunnelConf = path.join(runtimeDir, "tunnel", "config.yml");
+  const tunnelId = String(appConfig?.station?.identity?.tunnelId || "").trim();
+  const tunnelToken = String(appConfig?.station?.identity?.tunnelToken || "").trim();
+  const tunnelHostname = String(appConfig?.station?.identity?.hostname || "").trim();
+
+  if (tunnelId && tunnelToken && tunnelHostname) {
+    writeFromTemplate(
+      resPath("templates", "tunnel", "config.yml"),
+      tunnelConf,
+      {
+        TUNNEL_ID: tunnelId,
+        TUNNEL_TOKEN: tunnelToken,
+        HOSTNAME: tunnelHostname,
+      }
+    );
+  }
 
   return { iceConf, ngxConf };
 }
@@ -1407,11 +1423,11 @@ function startNginx(runtimeDir, ngxConf) {
   const errLogDir = path.join(runtimeDir, "logs");
   const errLog = path.join(errLogDir, "nginx_error.log");
 
-  // 笘・縺薙％縺碁㍾隕・ｼ壼ｿ・★繝・ぅ繝ｬ繧ｯ繝医Μ繧剃ｽ懊ｋ
+  // ☁Eここが重要E��忁E��チE��レクトリを作る
   ensureDir(prefix);
   ensureDir(errLogDir);
 
-  // 笘・mime.types 繧貞ｿ・★繧ｳ繝斐・
+  // ☁Emime.types を忁E��コピ�E
   const mimeSrc = resPath("templates", "nginx", "mime.types");
   const mimeDst = path.join(prefix, "mime.types");
   if (!fs.existsSync(mimeDst)) {
@@ -1427,7 +1443,7 @@ function startNginx(runtimeDir, ngxConf) {
   nginxProc.stderr.on("data", d => console.error("[nginx]", d.toString()));
   nginxProc.on("exit", (code, signal) => {
     console.error("Nginx exited", { code, signal });
-    nginxProc = null; // 笘・､夜Κkill/逡ｰ蟶ｸ邨ゆｺ・ｾ後↓蠕ｩ譌ｧ縺ｧ縺阪ｋ繧医≧縺ｫ
+    nginxProc = null; // ☁E��部kill/異常終亁E��に復旧できるように
   });
 }
 
@@ -1583,7 +1599,7 @@ ipcMain.handle("asu:get-status", async () => {
   const httpUrl = `http://127.0.0.1:${httpPort}/asuradio`;
   const httpsUrl = `https://127.0.0.1:${httpsPort}/asuradio`;
 
-  // ===== status-json 縺九ｉ ON AIR / listeners 繧貞叙繧具ｼ・asuradio 縺ｯ蜿ｩ縺九↑縺・ｼ・====
+  // ===== status-json から ON AIR / listeners を取る！Easuradio は叩かなぁE��E====
   async function getIceStatsSafe() {
     try {
       const r = await httpGetText(`http://127.0.0.1:${icePort}/status-json.xsl`, 1000);
@@ -1595,7 +1611,7 @@ ipcMain.handle("asu:get-status", async () => {
     }
   }
 
-  // ===== nginx /healthz 繧・HEAD 縺ｧ霆ｽ驥上メ繧ｧ繝・け・域磁邯壹・蠢・★髢峨§繧具ｼ・====
+  // ===== nginx /healthz めEHEAD で軽量チェチE���E�接続�E忁E��閉じる！E====
   async function headOkClose(url, timeoutMs = 900) {
     return new Promise((resolve) => {
       let done = false;
@@ -1616,7 +1632,7 @@ ipcMain.handle("asu:get-status", async () => {
           timeout: timeoutMs,
           rejectUnauthorized: false,
         }, (res) => {
-          // 蠢ｵ縺ｮ縺溘ａ蜊ｳ繧ｯ繝ｭ繝ｼ繧ｺ譁ｹ蜷代∈
+          // 念のため即クローズ方向へ
           try { res.resume(); } catch (_) {}
           try { res.destroy(); } catch (_) {}
           finish(res.statusCode === 200);
@@ -1646,7 +1662,7 @@ if (!iceUp) {
   out.icecast.live = false;
   out.icecast.listeners = 0;
 } else {
-  // /asuradio 縺ｯ蜿ｩ縺九↑縺・Ｔtatus-json.xsl 縺縺題ｦ九ｋ縲・
+  // /asuradio は叩かなぁE��status-json.xsl だけ見る、E
   let j = null;
 
   try {
@@ -1683,13 +1699,13 @@ if (!iceUp) {
 
   const src = j?.icestats?.source ?? null;
 
-  // source縺碁・蛻・蜊倅ｽ薙←縺｣縺｡縺ｧ繧ゅ悟ｭ伜惠縲阪＠縺ｦ繧後・ON AIR
+  // sourceが�E刁E単体どっちでも「存在」してれ�EON AIR
   const hasSource = Array.isArray(src) ? src.length > 0 : !!src;
 
   out.icecast.live = !!hasSource;
   out.icecast.msg = hasSource ? "ON AIR" : "up (no source)";
 
-  // listeners・・asuradio 繧貞━蜈医＠縺ｦ諡ｾ縺・ら┌縺代ｌ縺ｰ 0・・
+  // listeners�E�Easuradio を優先して拾ぁE��無ければ 0�E�E
   let listeners = 0;
   try {
     const pick = Array.isArray(src)
@@ -1733,7 +1749,7 @@ if (!iceUp) {
   }
   // ---- Total Access (daily snapshot) ----
   try{
-    // 譌･荳ｭ縺ｯ蠅怜・繧・pending 縺ｫ雋ｯ繧√ｋ縺縺托ｼ郁｡ｨ遉ｺ縺ｯ譌･谺｡遒ｺ螳壼､・・
+    // 日中は増�EめEpending に貯めるだけ（表示は日次確定値�E�E
     bumpPendingTotalAccess();
 
     const ta = readTotalAccessState();
@@ -1826,16 +1842,16 @@ async function createWindow() {
   }, 1500);
 }
 
-// -------- 襍ｷ蜍輔ヵ繝ｭ繝ｼ --------
+// -------- 起動フロー --------
 app.whenReady().then(async() => {
   appendBootLog("whenReady: enter");
   if (!acquireLockOrExit()) return;
-  // Total Access: 襍ｷ蜍墓凾繧ｭ繝｣繝・メ繧｢繝・・ + 00:00譖ｴ譁ｰ繧ｹ繧ｱ繧ｸ繝･繝ｼ繝ｫ
+  // Total Access: 起動時キャチE��アチE�E + 00:00更新スケジュール
   try{
     const st = readTotalAccessState();
     const today = ymdLocal(new Date());
     if (st.dailyDate !== today){
-      // 莉頑律縺ｮ遒ｺ螳壼､縺檎┌縺代ｌ縺ｰ襍ｷ蜍墓凾縺ｫ霑ｽ縺・▽縺・
+      // 今日の確定値が無ければ起動時に追ぁE��ぁE
       finalizeDailyTotalAccess();
     }
   }catch(_){}
@@ -1899,7 +1915,7 @@ appendBootLog("boot: STEP A");
     console.error("[nginx] ensure https failed", String(e));
   }
 
-// 襍ｷ蜍包ｼ域怙蟆乗ｧ区・・俄ｻ莠碁㍾襍ｷ蜍暮亟豁｢縺､縺・
+// 起動（最小構�E�E�※二重起動防止つぁE
 const icePort =
   (appConfig && appConfig.ports && appConfig.ports.preferred && appConfig.ports.preferred.icecast) || 8000;
 const httpPort =
@@ -1928,10 +1944,10 @@ startNginx(runtimeDir, ngxConf);
   console.log("[boot] nginx already listening -> skip");
 }
 
-// ---- boot wait (healthz): nginx https /healthz 縺・200 縺ｫ縺ｪ繧九∪縺ｧ蠕・▽ ----
+// ---- boot wait (healthz): nginx https /healthz ぁE200 になるまで征E�� ----
 try {
   appendBootLog("boot: STEP E");
-await waitHttpOk(`https://127.0.0.1:${httpsPort}/healthz`, 80, 250, 1200); // 譛螟ｧ20遘・
+await waitHttpOk(`https://127.0.0.1:${httpsPort}/healthz`, 80, 250, 1200); // 最大20私E
   console.log("[boot] healthz ok");
 } catch (e) {
   console.error("[boot] healthz not ok", String(e));
@@ -1939,7 +1955,7 @@ await waitHttpOk(`https://127.0.0.1:${httpsPort}/healthz`, 80, 250, 1200); // �
 
 startWatchdog(runtimeDir, iceConf, ngxConf);
 
-// Tunnel縺ｯ譛蠕・
+// Tunnelは最征E
 try { tunnelManager.start(); } catch (e) { console.log("[tunnel] start error", String(e)); }
 
 appendBootLog("boot: STEP F");
@@ -1948,7 +1964,7 @@ await createWindow();
 appendBootLog("boot: after createWindow");
 });
 
-// 邨ゆｺ・凾縺ｫ豁｢繧√ｋ
+// 終亁E��に止める
 app.on("before-quit", () => {
   if (IS_PRIMARY_INSTANCE) stopAll();
   releaseLock();
@@ -2000,7 +2016,7 @@ t.endsAt = addDaysISO(t.startedAt, 30);
 ipcMain.handle("asu:get-billing-info", async () => {
   const userDataDir = app.getPath("userData");
 
-  // 1) userData/config.json を読む（本命）
+  // 1) userData/config.json ��ǂށi�{���j
   let cfg = null;
 try {
   const cfgRes = loadConfig(userDataDir);
@@ -2021,14 +2037,14 @@ const out = {
 };
 
   try {
-    // 2) stationId 必須
+    // 2) stationId �K�{
     const stationId = cfg?.billing?.stationId;
     if (!stationId) {
       out.reason = "missing billing.stationId";
       return out;
     }
 
-    // 3) Worker に問い合わせ
+    // 3) Worker �ɖ₢���킹
     const base = (cfg?.billing?.endpointBase || "https://arc-billing-worker.arc-billing.workers.dev").replace(/\/+$/, "");
     const url = `${base}/api/status?stationId=${encodeURIComponent(stationId)}`;
 
@@ -2043,7 +2059,7 @@ const out = {
     const remoteStatus = String(j.status || "trial");
     const remoteUpdatedAt = j.updatedAt || null;
 
-    // 4) active なら userData/config.json を更新して保存（TRIAL停止の本命）
+    // 4) active �Ȃ� userData/config.json ���X�V���ĕۑ��iTRIAL��~�̖{���j
        if (remoteStatus === "active") {
       cfg.billing = cfg.billing || {};
       cfg.billing.status = "active";
@@ -2226,18 +2242,18 @@ ipcMain.handle("asu:get-checkout-url", async () => {
   const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
   const b = cfg.billing || (cfg.billing = {});
 
-  // 局ID（URL不変原則の根幹）
+  // ��ID�iURL�s�ό����̍����j
   const stationId = String(b.stationId || "").trim();
   if (!stationId) {
     throw new Error("missing billing.stationId in userData config.json");
   }
 
-  // dev はローカル worker、後で本番URLに切替
+  // dev �̓��[�J�� worker�A��Ŗ{��URL�ɐؑ�
   const endpoint =
   process.env.ARC_BILLING_URL ||
   "https://arc-billing-worker.arc-billing.workers.dev/api/checkout";
 
-  // Node fetch（Node 18+ならグローバル。念のため）
+  // Node fetch�iNode 18+�Ȃ�O���[�o���B�O�̂��߁j
   const _fetch = global.fetch || (await import("node-fetch")).default;
 
   const res = await _fetch(endpoint, {
@@ -2254,7 +2270,7 @@ ipcMain.handle("asu:get-checkout-url", async () => {
     throw new Error(`checkout failed: ${res.status} ${text}`);
   }
 
-  // キャッシュ（表示・復旧用）
+  // �L���b�V���i�\���E�����p�j
   b.stripe = b.stripe || {};
   b.stripe.lastEventAt = new Date().toISOString();
   try { saveConfig(userDataDir, cfg); } catch (_) {}
@@ -2318,7 +2334,7 @@ ipcMain.handle("asu:billing-sync-now", async () => {
     const stationId = String(b.stationId || "").trim();
     if(!stationId) return { ok:false, error:"missing billing.stationId" };
 
-    // Worker base（endpointBase があればそれ優先）
+    // Worker base�iendpointBase ������΂���D��j
     const base = String(b.endpointBase || "https://arc-billing-worker.arc-billing.workers.dev").replace(/\/+$/,"");
     const url = `${base}/api/status?stationId=${encodeURIComponent(stationId)}`;
 
@@ -2441,7 +2457,7 @@ if (hostnameSource) {
 // --- BUTT latest Windows installer (setup.exe only) ---
 ipcMain.handle("asu:get-butt-installer-url", async () => {
 
-  // 繝輔か繝ｼ繝ｫ繝舌ャ繧ｯ・亥｣翫ｌ縺ｪ縺・◆繧√・蝗ｺ螳夲ｼ・
+  // フォールバック�E�壊れなぁE��め�E固定！E
   const pinned = "https://danielnoethen.de/butt/release/1.46.0/butt-1.46.0-setup.exe";
 
   try {
@@ -2458,7 +2474,7 @@ ipcMain.handle("asu:get-butt-installer-url", async () => {
       req.setTimeout(7000, () => req.destroy(new Error("timeout")));
     });
 
-    // setup.exe 繧呈歓蜃ｺ
+    // setup.exe を抽出
     const m = html.match(/https:\/\/danielnoethen\.de\/butt\/release\/(\d+\.\d+\.\d+)\/butt-\1-setup\.exe/i);
 
     if (m && m[0]) {
@@ -2487,7 +2503,7 @@ function parseIcecastStatus(jsonText) {
       return { ok: true, live: false, mount: null, listenUrl: null };
     }
 
-    // 笘・㍾隕・ｼ咤UTT縺檎ｹ九′縺｣縺ｦ "source 縺悟ｭ伜惠縺吶ｋ" ・晄叛騾∽ｸｭ縺ｨ縺励※謇ｱ縺・ｼ・isteners=0縺ｧ繧０N AIR・・
+    // ☁E��要E��BUTTが繋がって "source が存在する" �E�放送中として扱ぁE��Eisteners=0でもON AIR�E�E
     const live = true;
 
     const listenUrl = typeof src.listenurl === "string" ? src.listenurl : null;
@@ -2545,12 +2561,12 @@ function ensureNginxHttps(ngxConfPath, runtimeDir, appConfig) {
 try {
   const { ipcMain, clipboard } = require("electron");
 
-  // 譌｢縺ｫ逋ｻ骭ｲ貂医∩縺ｪ繧我ｺ碁㍾逋ｻ骭ｲ縺励↑縺・
+  // 既に登録済みなら二重登録しなぁE
   if (!ipcMain._asuTunnelRegistered) {
     ipcMain._asuTunnelRegistered = true;
 
     ipcMain.handle("asu:get-tunnel-state", async () => {
-      // tunnel_manager 縺ｮ迥ｶ諷九ｒ蜚ｯ荳縺ｮ逵溷ｮ溘↓縺吶ｋ
+      // tunnel_manager の状態を唯一の真実にする
       return tunnelManager.status();
     });
 
@@ -2565,5 +2581,6 @@ try {
 } catch (e) {
   console.log("[tunnel-ipc] init error", String(e));
 }
+
 
 
