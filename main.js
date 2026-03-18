@@ -129,6 +129,7 @@ let IS_PRIMARY_INSTANCE = false;
 
 let nginxProc = null;
 let icecastProc = null;
+let provisioningProc = null;
 const net = require("net");
 
 function isPortListening(host, port, timeoutMs = 300) {
@@ -1447,6 +1448,61 @@ function startNginx(runtimeDir, ngxConf) {
   });
 }
 
+async function ensureProvisioningServer() {
+  const healthUrl =
+    process.env.ARC_PROVISIONING_HEALTHZ_URL ||
+    "http://127.0.0.1:8787/healthz";
+
+  try {
+    const ok = await headOkClose(healthUrl, 900);
+    if (ok) {
+      console.log("[provisioning] already healthy");
+      return;
+    }
+  } catch (_) {}
+
+  if (isProcessAlive(provisioningProc)) return;
+  if (provisioningProc) provisioningProc = null;
+
+  const serverDir = path.join(__dirname, "arc-provisioning-server");
+  const serverJs = path.join(serverDir, "server.js");
+  const nodeBin = process.execPath;
+
+  console.log("[provisioning] spawn", nodeBin, serverJs);
+
+console.log("[provisioning][env-check]", {
+  hasToken: !!process.env.CLOUDFLARE_API_TOKEN,
+  hasAccountId: !!process.env.CLOUDFLARE_ACCOUNT_ID,
+  hasZoneId: !!process.env.CLOUDFLARE_ZONE_ID
+});
+
+  provisioningProc = spawn(nodeBin, [serverJs], {
+    cwd: serverDir,
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: false,
+    env: {
+      ...process.env,
+      PORT: String(process.env.PORT || 8787)
+    }
+  });
+
+  provisioningProc.stdout.on("data", (d) => {
+    console.log("[provisioning]", d.toString());
+  });
+
+  provisioningProc.stderr.on("data", (d) => {
+    console.error("[provisioning]", d.toString());
+  });
+
+  provisioningProc.on("exit", (code, signal) => {
+    console.error("Provisioning server exited", { code, signal });
+    provisioningProc = null;
+  });
+
+  await waitHttpOk(healthUrl, 40, 250, 1200);
+  console.log("[provisioning] healthz ok");
+}
+
 function stopAll() {
   console.log("[stopAll] called");
 
@@ -1955,6 +2011,37 @@ await waitHttpOk(`https://127.0.0.1:${httpsPort}/healthz`, 80, 250, 1200); // �
 
 startWatchdog(runtimeDir, iceConf, ngxConf);
 
+await ensureProvisioningServer();
+
+{
+  const stationName =
+    String(appConfig?.public?.stationName || appConfig?.station?.name || "").trim();
+
+  const hasCompleteTunnelIdentity =
+    !!String(appConfig?.station?.identity?.hostname || "").trim() &&
+    !!String(appConfig?.station?.identity?.tunnelId || "").trim() &&
+    !!String(appConfig?.station?.identity?.tunnelToken || "").trim();
+
+  if (!hasCompleteTunnelIdentity && stationName) {
+    appendBootLog("boot: auto provision start");
+    const provisionResult = await provisionStationTunnelInternal();
+    appendBootLog("boot: auto provision result " + JSON.stringify(provisionResult));
+
+    if (provisionResult && provisionResult.ok) {
+      try {
+        const cfgRes2 = loadConfig(userDataDir);
+        const cfg2 = (cfgRes2 && cfgRes2.config) ? cfgRes2.config : null;
+        if (cfg2) {
+          appConfig = cfg2;
+          CURRENT_CONFIG = cfg2;
+        }
+      } catch (_) {}
+    } else {
+      console.error("[boot] auto provision failed", provisionResult);
+    }
+  }
+}
+
 // Tunnelは最征E
 try { tunnelManager.start(); } catch (e) { console.log("[tunnel] start error", String(e)); }
 
@@ -2457,7 +2544,7 @@ if (merged.station.identity.hostname) {
   }
 });
 
-ipcMain.handle("asu:provision-station-tunnel", async () => {
+async function provisionStationTunnelInternal() {
   try {
     const userDataDir = app.getPath("userData");
     const runtimeDir = path.join(userDataDir, "runtime");
@@ -2534,6 +2621,10 @@ ipcMain.handle("asu:provision-station-tunnel", async () => {
   } catch (e) {
     return { ok: false, error: String(e) };
   }
+}
+
+ipcMain.handle("asu:provision-station-tunnel", async () => {
+  return await provisionStationTunnelInternal();
 });
 
 // --- BUTT latest Windows installer (setup.exe only) ---
