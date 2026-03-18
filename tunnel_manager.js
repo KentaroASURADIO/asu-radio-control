@@ -164,7 +164,7 @@ if (!fs.existsSync(cfg)) {
     return { ok: false, error: `config.yml not found: ${cfg}` };
   }
 
-  proc = spawn(
+  const child = spawn(
     cloudflared,
     [
       "tunnel",
@@ -179,11 +179,15 @@ if (!fs.existsSync(cfg)) {
     }
   );
 
-  if (proc && proc.pid) writePid(proc.pid);
+  proc = child;
 
-  proc.on("error", (e) => {
-    proc = null;
-    clearPid();
+  if (child && child.pid) writePid(child.pid);
+
+  child.on("error", (e) => {
+    if (proc === child) {
+      proc = null;
+      clearPid();
+    }
     writeState({
       status: "error",
       publicUrl: PUBLIC,
@@ -205,12 +209,14 @@ if (!fs.existsSync(cfg)) {
     }
   };
 
-  proc.stdout.on("data", onData);
-  proc.stderr.on("data", onData);
+  child.stdout.on("data", onData);
+  child.stderr.on("data", onData);
 
-  proc.on("exit", (code, signal) => {
-    proc = null;
-    clearPid();
+  child.on("exit", (code, signal) => {
+    if (proc === child) {
+      proc = null;
+      clearPid();
+    }
     writeState({
       status: "stopped",
       publicUrl: PUBLIC,

@@ -2433,11 +2433,15 @@ if (typeof merged.public.baseUrl !== "string") merged.public.baseUrl = "";
 
 ensureStationIdentityInitialized(merged);
 
+const existingHostname = String(merged.station?.identity?.hostname || "").trim();
 const hostnameSource =
   String(merged.public.stationName || merged.station?.name || "").trim();
 
-if (hostnameSource) {
+if (!existingHostname && hostnameSource) {
   merged.station.identity.hostname = buildArcHostnameFromStationName(hostnameSource);
+}
+
+if (merged.station.identity.hostname) {
   syncTunnelHostnameToRuntimeConfig(userDataDir, merged.station.identity.hostname);
 }
 
