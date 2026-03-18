@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("asu", {
   getConfig: () => ipcRenderer.invoke("asu:get-config"),
   saveConfig: (cfg) => ipcRenderer.invoke("asu:save-config", cfg),
-
+  provisionStationTunnel: () => ipcRenderer.invoke("asu:provision-station-tunnel"),
 getStationIdentity: () => ipcRenderer.invoke("asu:get-station-identity"),
 
   getButtInstallerUrl: () => ipcRenderer.invoke("asu:get-butt-installer-url"),

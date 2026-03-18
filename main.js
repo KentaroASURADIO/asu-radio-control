@@ -2454,6 +2454,85 @@ if (hostnameSource) {
   }
 });
 
+ipcMain.handle("asu:provision-station-tunnel", async () => {
+  try {
+    const userDataDir = app.getPath("userData");
+    const runtimeDir = path.join(userDataDir, "runtime");
+
+    const cfgRes = loadConfig(userDataDir);
+    const cfg = (cfgRes && cfgRes.config) ? cfgRes.config : {};
+
+    ensureStationIdentityInitialized(cfg);
+
+    const stationId = String(cfg?.station?.identity?.stationId || "").trim();
+    const stationName =
+      String(cfg?.public?.stationName || cfg?.station?.name || "").trim();
+
+    if (!stationId) {
+      throw new Error("missing station.identity.stationId");
+    }
+    if (!stationName) {
+      throw new Error("missing station name for provisioning");
+    }
+
+    const endpoint =
+      process.env.ARC_PROVISIONING_URL ||
+      "http://127.0.0.1:8787/provision";
+
+    const _fetch = global.fetch || (await import("node-fetch")).default;
+
+    const res = await _fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        stationId,
+        stationName
+      }),
+    });
+
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (_) {}
+
+    if (!res.ok || !data || !data.ok) {
+      throw new Error(`provision failed: ${res.status} ${text}`);
+    }
+
+    const tunnelId =
+      String(data?.tunnel?.id || data?.tunnelId || "").trim();
+    const tunnelToken =
+      String(data?.tunnel?.token || data?.token || "").trim();
+    const hostname =
+      String(data?.public?.hostname || data?.hostname || "").trim();
+
+    if (!tunnelId || !tunnelToken || !hostname) {
+      throw new Error("provision response missing tunnelId/tunnelToken/hostname");
+    }
+
+    cfg.station.identity.tunnelId = tunnelId;
+    cfg.station.identity.tunnelToken = tunnelToken;
+    cfg.station.identity.hostname = hostname;
+
+    saveConfig(userDataDir, cfg);
+    await renderConfigsIfNeeded(runtimeDir, cfg);
+    syncTunnelHostnameToRuntimeConfig(userDataDir, hostname);
+    await restartTunnelBestEffort();
+
+    CURRENT_CONFIG = cfg;
+
+    return {
+      ok: true,
+      identity: {
+        stationId: String(cfg?.station?.identity?.stationId || "").trim(),
+        tunnelId,
+        hostname
+      }
+    };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+});
+
 // --- BUTT latest Windows installer (setup.exe only) ---
 ipcMain.handle("asu:get-butt-installer-url", async () => {
 
