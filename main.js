@@ -2359,12 +2359,11 @@ ipcMain.handle("asu:billing-sync-now", async () => {
 ipcMain.handle("asu:get-config", async () => {
   try {
     const userDataDir = app.getPath("userData");
-    const { loadPublicConfig } = require("./config");
-    const r = loadPublicConfig(userDataDir);
-    if (r && r.ok) return r.config;
-    return { public: { stationName: "", slug: "", baseUrl: "" } };
+    const r = loadConfig(userDataDir);
+    if (r && r.ok && r.config) return r.config;
+    return {};
   } catch (e) {
-    return { public: { stationName: "", slug: "", baseUrl: "" } };
+    return {};
   }
 });
 

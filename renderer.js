@@ -399,7 +399,15 @@ async function mountSetupButtCard(){
   bindCopy("btnCopyButtUser", user);
 }
 
-function isSetupCompleted(){
+async function isSetupCompleted(){
+  try {
+    if (window.asu && typeof window.asu.getConfig === "function") {
+      const cfg = await window.asu.getConfig();
+      const done = !!(cfg && cfg.onboarding && cfg.onboarding.setupCompleted === true);
+      if (done) return true;
+    }
+  } catch (_) {}
+
   const n = el("stationName");
   const v =
     n
@@ -423,8 +431,8 @@ function setQrBlink(on){
   qr.classList.toggle("arc-qr-box--blink", !!on);
 }
 
-function renderArcSetupCompletionState(){
-  const done = isSetupCompleted();
+async function renderArcSetupCompletionState(){
+  const done = await isSetupCompleted();
   setArcUiLocked(!done);
   setQrBlink(done);
 }
@@ -445,7 +453,7 @@ if (btnOpenSetup && setupModal) {
     setupModal.style.display = "block";
     setupStartInitial();
 await mountSetupButtCard();
-renderArcSetupCompletionState();
+await renderArcSetupCompletionState();
   });
 }
 
@@ -544,10 +552,11 @@ if (btnSaveStationName) {
     }
 
     try {
-      const next = {
-        station: { name: stationName },
-        public: { stationName },
-      };
+const next = {
+  station: { name: stationName },
+  public: { stationName },
+  onboarding: { setupCompleted: true },
+};
 
       const r = await window.asu.saveConfig(next);
       console.log("[SETUP SAVE] next =", JSON.stringify(next));
@@ -569,7 +578,7 @@ const ok = !!(r && r.ok);
         }
 
         btnSaveStationName.textContent = "SUCCESS!";
-renderArcSetupCompletionState();
+        await renderArcSetupCompletionState();
 
         setTimeout(() => {
           const modal = el("arcSetupModal");
@@ -1148,6 +1157,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 
 setupStartInitial();
 await mountSetupButtCard();
+await renderArcSetupCompletionState();
 
 const setupNameInput = el("setupStationName");
 const mainInput = el("stationName");
