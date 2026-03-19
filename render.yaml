@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: arc-provisioning-server
+    runtime: node
+    rootDir: arc-provisioning-server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz

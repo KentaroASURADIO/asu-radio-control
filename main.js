@@ -2459,6 +2459,7 @@ if (merged.station.identity.hostname) {
 
 ipcMain.handle("asu:provision-station-tunnel", async () => {
   try {
+    console.log("[provision ipc] entered");
     const userDataDir = app.getPath("userData");
     const runtimeDir = path.join(userDataDir, "runtime");
 
@@ -2479,14 +2480,25 @@ ipcMain.handle("asu:provision-station-tunnel", async () => {
     }
 
     const endpoint =
+      String(cfg?.provisioning?.endpoint || "").trim() ||
       process.env.ARC_PROVISIONING_URL ||
       "http://127.0.0.1:8787/provision";
+
+       const provisionSecret =
+      String(cfg?.provisioning?.secret || "").trim() ||
+      process.env.ARC_PROVISION_SECRET ||
+      "";
+
+    console.log("[provision ipc] endpoint =", endpoint);
 
     const _fetch = global.fetch || (await import("node-fetch")).default;
 
     const res = await _fetch(endpoint, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(provisionSecret ? { "x-arc-provision-secret": provisionSecret } : {})
+      },
       body: JSON.stringify({
         stationId,
         stationName

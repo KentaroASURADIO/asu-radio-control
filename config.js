@@ -15,6 +15,10 @@ const DEFAULT_CONFIG = {
   ports: {
     preferred: { icecast: 8000, nginxHttp: 8080, nginxHttps: 8443 }
   },
+  provisioning: {
+    endpoint: "",
+    secret: ""
+  },
 
   analytics: {
     totalListeningSessions: 0,
@@ -59,6 +63,12 @@ function loadConfig(userDataDir) {
     if (!cfg.mode) cfg.mode = { type: "internal" };
     if (!cfg.stream) cfg.stream = { mount: "/asuradio" };
     if (!cfg.ports) cfg.ports = DEFAULT_CONFIG.ports;
+    if (!cfg.provisioning || typeof cfg.provisioning !== "object") {
+      cfg.provisioning = { ...DEFAULT_CONFIG.provisioning };
+    } else {
+      if (typeof cfg.provisioning.endpoint !== "string") cfg.provisioning.endpoint = "";
+      if (typeof cfg.provisioning.secret !== "string") cfg.provisioning.secret = "";
+    }
     return { ok: true, config: { ...DEFAULT_CONFIG, ...cfg }, isDefault: false };
   } catch (e) {
     return { ok: false, error: `設定ファイルが壊れています: ${e.message}` };

@@ -582,6 +582,15 @@ const ok = !!(r && r.ok);
       }
 
       if (ok) {
+        try {
+          if (window.asu && typeof window.asu.provisionStationTunnel === "function") {
+            const pr = await window.asu.provisionStationTunnel();
+            console.log("[SETUP PROVISION] result =", JSON.stringify(pr));
+          }
+        } catch (e) {
+          console.error("[SETUP PROVISION] failed:", e);
+        }
+
         setupStepDone(3);
 
         const success = el("setupSuccess");
